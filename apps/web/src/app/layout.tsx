@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -9,6 +11,7 @@ export const metadata: Metadata = {
   },
   description:
     "your own chatgpt + image generator, powered by open models. users pay cents per use in USDC on solana. fork it, deploy it, earn from it.",
+  keywords: ["ai chat", "solana", "usdc", "open source", "self-hosted", "llm"],
   openGraph: {
     title: "mindit",
     description: "your own chatgpt + image generator, paid per use in USDC on solana.",
@@ -24,12 +27,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090b",
+  themeColor: "#08080a",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="dark">
+    <html
+      lang="en"
+      className={`dark ${GeistSans.variable} ${GeistMono.variable}`}
+      suppressHydrationWarning
+    >
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         {children}
       </body>
