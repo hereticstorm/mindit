@@ -40,11 +40,11 @@ const config: Config = {
           foreground: "hsl(var(--popover-foreground))",
         },
         brand: {
-          DEFAULT: "#7c5cff",
-          soft: "#a48bff",
+          DEFAULT: "#8b7cff",
+          soft: "#b8adff",
           dim: "#2a2145",
         },
-        mint: "#3ddc97",
+        mint: "#4ade80",
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -52,49 +52,67 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        sans: [
-          "ui-sans-serif",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "Inter",
-          "Helvetica Neue",
-          "Arial",
-          "sans-serif",
-        ],
-        mono: [
-          "ui-monospace",
-          "SFMono-Regular",
-          "SF Mono",
-          "Menlo",
-          "Consolas",
-          "Liberation Mono",
-          "monospace",
-        ],
+        sans: ["var(--font-geist-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       keyframes: {
-        blink: {
+        "fade-up": {
+          "0%": { opacity: "0", transform: "translateY(14px)", filter: "blur(4px)" },
+          "100%": { opacity: "1", transform: "translateY(0)", filter: "blur(0)" },
+        },
+        "fade-in": {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
+        "scale-in": {
+          from: { opacity: "0", transform: "scale(0.96)" },
+          to: { opacity: "1", transform: "scale(1)" },
+        },
+        "slide-in-right": {
+          from: { opacity: "0", transform: "translateX(10px)" },
+          to: { opacity: "1", transform: "translateX(0)" },
+        },
+        aurora: {
+          "0%, 100%": { transform: "translate(-50%, -10%) scale(1)", opacity: "0.65" },
+          "50%": { transform: "translate(-46%, 5%) scale(1.12)", opacity: "0.95" },
+        },
+        float: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-14px)" },
+        },
+        marquee: {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
+        caret: {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0" },
-        },
-        rise: {
-          from: { opacity: "0", transform: "translateY(8px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
         },
         shimmer: {
           from: { backgroundPosition: "200% 0" },
           to: { backgroundPosition: "-200% 0" },
         },
-        "pulse-soft": {
-          "0%, 100%": { opacity: "0.6" },
-          "50%": { opacity: "1" },
+        typing: {
+          "0%, 60%, 100%": { transform: "translateY(0)", opacity: "0.35" },
+          "30%": { transform: "translateY(-4px)", opacity: "1" },
+        },
+        "gradient-x": {
+          "0%, 100%": { backgroundPosition: "0% 50%" },
+          "50%": { backgroundPosition: "100% 50%" },
         },
       },
       animation: {
-        blink: "blink 1s step-end infinite",
-        rise: "rise 0.35s ease-out both",
+        "fade-up": "fade-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both",
+        "fade-in": "fade-in 0.5s ease-out both",
+        "scale-in": "scale-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both",
+        "slide-in-right": "slide-in-right 0.35s cubic-bezier(0.16, 1, 0.3, 1) both",
+        aurora: "aurora 16s ease-in-out infinite",
+        float: "float 9s ease-in-out infinite",
+        marquee: "marquee 32s linear infinite",
+        caret: "caret 1s step-end infinite",
         shimmer: "shimmer 2.5s linear infinite",
-        "pulse-soft": "pulse-soft 1.8s ease-in-out infinite",
+        typing: "typing 1.2s ease-in-out infinite",
+        "gradient-x": "gradient-x 8s ease infinite",
       },
     },
   },
