@@ -1,0 +1,86 @@
+name: mindit
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: dev
+    command: pnpm --filter @mindit/web dev
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://mindit:mindit@postgres:5432/mindit
+      REDIS_URL: redis://redis:6379
+      MINDIT_SOLANA_CLUSTER: ${MINDIT_SOLANA_CLUSTER:-devnet}
+      MINDIT_LLM_DEFAULT: ${MINDIT_LLM_DEFAULT:-ollama}
+      MINDIT_OLLAMA_BASE_URL: http://ollama:11434
+      MINDIT_OLLAMA_MODEL: ${MINDIT_OLLAMA_MODEL:-llama3.2:1b}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MINDIT_DEEPSEEK_MODEL: ${MINDIT_DEEPSEEK_MODEL:-deepseek-chat}
+      MINDIT_OPENAI_BASE_URL: ${MINDIT_OPENAI_BASE_URL:-}
+      MINDIT_OPENAI_API_KEY: ${MINDIT_OPENAI_API_KEY:-}
+      MINDIT_OPENAI_MODEL: ${MINDIT_OPENAI_MODEL:-}
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # pulls the default model once, then exits. first `docker compose up` can take a
+  # few minutes while the model downloads.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MINDIT_OLLAMA_MODEL: ${MINDIT_OLLAMA_MODEL:-llama3.2:1b}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull $${MINDIT_OLLAMA_MODEL:-llama3.2:1b}"]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mindit
+      POSTGRES_PASSWORD: mindit
+      POSTGRES_DB: mindit
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mindit -d mindit"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  ollama:
+  postgres:
