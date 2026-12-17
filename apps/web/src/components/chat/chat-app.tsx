@@ -1,62 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import {
-  ArrowUp,
-  Bot,
-  CircleStop,
-  Cpu,
-  Sparkles,
-  Wallet,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { cn, formatUsd } from "@/lib/utils";
-
-interface ModelOption {
-  id: string;
-  label?: string;
-}
-
-interface Provider {
-  id: string;
-  name: string;
-  defaultModel: string;
-  models: ModelOption[];
-}
-
-interface ModelsResponse {
-  defaultProvider: string;
-  providers: Provider[];
-}
-
-interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-}
-
-const SUGGESTIONS = [
-  "explain solana accounts like i'm five",
-  "write a haiku about micropayments",
-  "draft a readme for my side project",
-  "debug this typescript error",
-];
+import { ArrowDown, Plus, Sparkles, Wallet, X } from "lucide-react";
+import { readServerEvents } from "@/lib/sse-client";
+import { AnimatedUsd } from "./animated-usd";
+import { Composer } from "./composer";
+import { EmptyState } from "./empty-state";
+import { MessageBubble } from "./message-bubble";
+import type { ChatMessage, ModelsResponse, Provider } from "./types";
 
 export function ChatApp() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [selection, setSelection] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cost, setCost] = useState(0);
+  const [showJump, setShowJump] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pinToBottom = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,23 +52,27 @@ export function ChatApp() {
 
   useEffect(() => {
     const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (element && pinToBottom.current) element.scrollTop = element.scrollHeight;
   }, [messages]);
 
   const [providerId, modelId] = selection.split("::");
 
-  const options = useMemo(
-    () =>
-      providers.flatMap((provider) =>
-        provider.models.map((model) => ({
-          value: `${provider.id}::${model.id}`,
-          label: `${provider.name} · ${model.label ?? model.id}`,
-        })),
-      ),
-    [providers],
-  );
+  function onScroll() {
+    const element = scrollRef.current;
+    if (!element) return;
+    const nearBottom =
+      element.scrollHeight - element.scrollTop - element.clientHeight < 120;
+    pinToBottom.current = nearBottom;
+    setShowJump(!nearBottom && messages.length > 0);
+  }
 
-  const canSend = input.trim().length > 0 && !streaming;
+  function scrollToBottom() {
+    const element = scrollRef.current;
+    if (!element) return;
+    pinToBottom.current = true;
+    setShowJump(false);
+    element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
+  }
 
   async function send(override?: string) {
     const text = (override ?? input).trim();
@@ -110,15 +80,23 @@ export function ChatApp() {
 
     setInput("");
     setError(null);
+    pinToBottom.current = true;
+    setShowJump(false);
 
-    const userMessage: Message = {
+    const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: "user",
       content: text,
     };
     const assistantId = crypto.randomUUID();
     const history = [...messages, userMessage];
-    setMessages([...history, { id: assistantId, role: "assistant", content: "" }]);
+    const providerName = providers.find((provider) => provider.id === providerId)?.name;
+    const modelLabel = [providerName, modelId].filter(Boolean).join(" · ") || undefined;
+
+    setMessages([
+      ...history,
+      { id: assistantId, role: "assistant", content: "", model: modelLabel },
+    ]);
     setStreaming(true);
 
     const controller = new AbortController();
@@ -154,14 +132,26 @@ export function ChatApp() {
       }
       if (!response.body) throw new Error("no response body");
 
-      await readEvents(response.body, (event, data) => {
+      await readServerEvents(response.body, (event, data) => {
         if (event === "token") {
           append(String((data as { text?: string }).text ?? ""));
         } else if (event === "done") {
-          const done = data as { costUsd?: number };
-          if (typeof done.costUsd === "number") {
-            const delta = done.costUsd;
-            setCost((previous) => previous + delta);
+          const done = data as {
+            costUsd?: number;
+            usage?: { inputTokens?: number; outputTokens?: number };
+          };
+          const tokens =
+            (done.usage?.inputTokens ?? 0) + (done.usage?.outputTokens ?? 0);
+          const deltaCost = done.costUsd;
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId
+                ? { ...message, tokens, costUsd: deltaCost }
+                : message,
+            ),
+          );
+          if (typeof deltaCost === "number" && deltaCost > 0) {
+            setCost((previous) => previous + deltaCost);
           }
         } else if (event === "error") {
           setError(
@@ -177,7 +167,9 @@ export function ChatApp() {
       setStreaming(false);
       abortRef.current = null;
       setMessages((previous) =>
-        previous.filter((message) => message.id !== assistantId || message.content.length > 0),
+        previous.filter(
+          (message) => message.id !== assistantId || message.content.length > 0,
+        ),
       );
     }
   }
@@ -186,39 +178,73 @@ export function ChatApp() {
     abortRef.current?.abort();
   }
 
+  function newChat() {
+    if (streaming) return;
+    setMessages([]);
+    setError(null);
+    setCost(0);
+    setInput("");
+    setShowJump(false);
+    pinToBottom.current = true;
+  }
+
   return (
     <div className="flex h-dvh flex-col">
-      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-3 px-4">
-          <Link href="/" className="text-[15px] font-semibold tracking-tight">
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-background/70 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 w-full max-w-4xl items-center gap-2.5 px-3 sm:px-4">
+          <Link
+            href="/"
+            className="group flex items-center gap-2 text-[15px] font-semibold tracking-tight"
+          >
+            <span className="flex size-6 items-center justify-center rounded-md border border-brand/25 bg-brand/10">
+              <Sparkles className="size-3 text-brand transition-transform duration-500 group-hover:rotate-12" />
+            </span>
             mindit<span className="text-brand">.</span>
           </Link>
-          <span className="hidden rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-widest text-muted-foreground sm:inline">
+
+          <span className="hidden items-center gap-1.5 rounded-full border border-white/[0.07] px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground/60 sm:inline-flex">
+            <span className="size-1 rounded-full bg-mint" />
             devnet
           </span>
 
-          <div className="ml-auto flex items-center gap-2">
-            <div className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:flex">
-              <Wallet className="size-3.5 text-mint" />
+          <div className="ml-auto flex items-center gap-1.5">
+            <div className="hidden items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5 text-[10px] text-muted-foreground/70 sm:flex">
+              <Wallet className="size-3 text-mint" />
               free trial
             </div>
             <div
-              className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 font-mono text-xs text-mint"
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5 font-mono text-[10px]"
               title="estimated provider cost for this session"
             >
-              <span className="text-muted-foreground">cost</span>
-              {formatUsd(cost)}
+              <span className="text-muted-foreground/50">cost</span>
+              <span className="text-mint">
+                <AnimatedUsd value={cost} />
+              </span>
             </div>
+            <button
+              type="button"
+              onClick={newChat}
+              disabled={streaming || messages.length === 0}
+              aria-label="new chat"
+              className="flex h-8 items-center gap-1.5 rounded-full border border-white/[0.07] px-2.5 text-[10px] text-muted-foreground transition-colors hover:border-white/[0.14] hover:text-foreground disabled:opacity-30"
+            >
+              <Plus className="size-3" />
+              <span className="hidden sm:inline">new</span>
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden px-4">
-        <div ref={scrollRef} className="scrollbar-thin flex-1 overflow-y-auto py-6">
+      <main className="relative mx-auto flex w-full max-w-4xl flex-1 flex-col overflow-hidden px-3 sm:px-4">
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="scrollbar-thin flex-1 overflow-y-auto"
+        >
           {messages.length === 0 ? (
-            <EmptyState onPick={(suggestion) => void send(suggestion)} />
+            <EmptyState onPick={(prompt) => void send(prompt)} />
           ) : (
-            <div className="space-y-6">
+            <div className="mx-auto w-full max-w-3xl space-y-8 py-8">
               {messages.map((message, index) => (
                 <MessageBubble
                   key={message.id}
@@ -230,198 +256,49 @@ export function ChatApp() {
           )}
         </div>
 
-        {error && (
-          <div className="mb-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-300">
-            {error}
-          </div>
+        {showJump && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="scroll to bottom"
+            className="absolute bottom-36 left-1/2 z-20 -translate-x-1/2 animate-scale-in rounded-full border border-white/[0.09] bg-card/90 p-2 text-muted-foreground shadow-xl backdrop-blur transition-colors hover:text-foreground"
+          >
+            <ArrowDown className="size-4" />
+          </button>
         )}
 
-        <div className="pb-4 pt-2">
-          <div className="rounded-2xl border border-border bg-card p-2 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.9)] focus-within:border-brand/40">
-            <div className="flex items-center gap-2 px-2 pt-1">
-              <Cpu className="size-3.5 shrink-0 text-muted-foreground" />
-              <select
-                aria-label="model"
-                value={selection}
-                onChange={(event) => setSelection(event.target.value)}
-                className="max-w-[70%] cursor-pointer appearance-none truncate bg-transparent pr-4 text-xs text-muted-foreground outline-none hover:text-foreground"
+        <div className="mx-auto w-full max-w-3xl">
+          {error && (
+            <div className="mb-2 flex animate-fade-up items-start gap-2.5 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-3.5 py-2.5 text-[12px] leading-5 text-red-300">
+              <p className="flex-1">{error}</p>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="dismiss error"
+                className="mt-0.5 text-red-300/60 transition-colors hover:text-red-200"
               >
-                {options.length === 0 && <option value="">loading models…</option>}
-                {options.map((option) => (
-                  <option key={option.value} value={option.value} className="bg-card text-foreground">
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                <X className="size-3.5" />
+              </button>
             </div>
+          )}
 
-            <Textarea
+          <div className="pb-4 pt-2">
+            <Composer
               value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
-              placeholder="ask anything…"
-              rows={2}
-              className="max-h-40 min-h-[52px] border-0 focus-visible:ring-0"
+              onChange={setInput}
+              onSend={() => void send()}
+              onStop={stop}
+              streaming={streaming}
+              providers={providers}
+              selection={selection}
+              onSelectionChange={setSelection}
             />
-
-            <div className="flex items-center justify-between px-2 pb-1">
-              <p className="text-[11px] text-muted-foreground">
-                enter to send · shift+enter for a new line
-              </p>
-              {streaming ? (
-                <Button size="icon" variant="secondary" onClick={stop} aria-label="stop">
-                  <CircleStop />
-                </Button>
-              ) : (
-                <Button
-                  size="icon"
-                  variant="brand"
-                  disabled={!canSend}
-                  onClick={() => void send()}
-                  aria-label="send"
-                >
-                  <ArrowUp />
-                </Button>
-              )}
-            </div>
+            <p className="mt-2 text-center text-[10px] text-muted-foreground/40">
+              mindit can make mistakes. check important stuff.
+            </p>
           </div>
-          <p className="mt-2 text-center text-[11px] text-muted-foreground">
-            mindit can make mistakes. check important stuff.
-          </p>
         </div>
       </main>
     </div>
   );
-}
-
-function EmptyState({ onPick }: { onPick: (suggestion: string) => void }) {
-  return (
-    <div className="flex h-full min-h-[50vh] animate-rise flex-col items-center justify-center py-10 text-center">
-      <div className="mb-5 flex size-12 items-center justify-center rounded-2xl border border-brand/30 bg-brand/10">
-        <Sparkles className="size-6 text-brand" />
-      </div>
-      <h1 className="text-2xl font-semibold tracking-tight">what are we making?</h1>
-      <p className="mt-2 max-w-md text-sm text-muted-foreground">
-        chat with open models. pay only for what you use, in USDC on solana. the first
-        messages are on us.
-      </p>
-      <div className="mt-6 grid w-full max-w-xl gap-2 sm:grid-cols-2">
-        {SUGGESTIONS.map((suggestion) => (
-          <button
-            key={suggestion}
-            onClick={() => onPick(suggestion)}
-            className="rounded-xl border border-border bg-card/50 px-4 py-3 text-left text-sm text-muted-foreground transition hover:border-brand/40 hover:bg-card hover:text-foreground"
-          >
-            {suggestion}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function MessageBubble({
-  message,
-  streaming,
-}: {
-  message: Message;
-  streaming: boolean;
-}) {
-  const isUser = message.role === "user";
-
-  return (
-    <div className={cn("flex animate-rise gap-3", isUser && "justify-end")}>
-      {!isUser && (
-        <div className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card">
-          <Bot className="size-4 text-brand" />
-        </div>
-      )}
-      <div
-        className={cn(
-          "max-w-[85%] rounded-2xl px-4 py-3",
-          isUser
-            ? "bg-brand text-white"
-            : "border border-border/60 bg-card/60 text-foreground",
-        )}
-      >
-        {isUser ? (
-          <p className="whitespace-pre-wrap text-[15px] leading-6">{message.content}</p>
-        ) : (
-          <div className="md">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
-            {streaming && message.content.length > 0 && (
-              <span className="ml-0.5 inline-block h-4 w-1.5 animate-blink rounded-sm bg-brand align-middle" />
-            )}
-            {streaming && message.content.length === 0 && <TypingDots />}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function TypingDots() {
-  return (
-    <span className="flex items-center gap-1 py-1.5">
-      {[0, 1, 2].map((index) => (
-        <span
-          key={index}
-          className="size-1.5 animate-pulse-soft rounded-full bg-brand"
-          style={{ animationDelay: `${index * 120}ms` }}
-        />
-      ))}
-    </span>
-  );
-}
-
-async function readEvents(
-  body: ReadableStream<Uint8Array>,
-  onEvent: (event: string, data: unknown) => void,
-) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      let match = /\r?\n\r?\n/.exec(buffer);
-      while (match) {
-        const raw = buffer.slice(0, match.index);
-        buffer = buffer.slice(match.index + match[0].length);
-        dispatchEvent(raw, onEvent);
-        match = /\r?\n\r?\n/.exec(buffer);
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-function dispatchEvent(
-  raw: string,
-  onEvent: (event: string, data: unknown) => void,
-) {
-  let event = "message";
-  const data: string[] = [];
-
-  for (const line of raw.split(/\r?\n/)) {
-    if (line.startsWith("event:")) event = line.slice(6).trim();
-    else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
-  }
-
-  if (data.length === 0) return;
-  try {
-    onEvent(event, JSON.parse(data.join("\n")));
-  } catch {
-    // ignore malformed frames
-  }
 }
