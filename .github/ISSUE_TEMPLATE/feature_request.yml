@@ -1,0 +1,44 @@
+name: feature request
+description: an idea for mindit.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: what problem does it solve?
+      placeholder: i want to run this with a different image backend...
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: what would you like to see?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: area
+      options:
+        - web ui
+        - llm providers
+        - image providers
+        - billing / ledger
+        - solana program
+        - docs
+        - developer experience
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: alternatives you considered
+  - type: checkboxes
+    id: helps
+    attributes:
+      label: can you help build it?
+      options:
+        - label: i can open a PR
+        - label: i can test it
+        - label: i can write docs

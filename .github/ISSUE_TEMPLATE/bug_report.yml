@@ -1,0 +1,60 @@
+name: bug report
+description: something broke. tell us what happened.
+title: "[bug]: "
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        thanks for reporting. please don't paste API keys, private keys, or `.env` contents.
+  - type: textarea
+    id: what
+    attributes:
+      label: what happened?
+      description: what did you expect, and what did you get?
+      placeholder: i sent a message and the stream stopped after two tokens...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: steps to reproduce
+      placeholder: |
+        1. docker compose up
+        2. open /chat
+        3. send "hi"
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: model provider
+      options:
+        - ollama
+        - deepseek
+        - openai-compatible
+        - not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: version or commit
+      placeholder: main @ a1b2c3d
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: how are you running it?
+      options:
+        - docker compose
+        - local pnpm dev
+        - vercel
+        - railway / fly / other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: logs
+      description: redact keys and wallet addresses if you need to.
+      render: shell
