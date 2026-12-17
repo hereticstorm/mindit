@@ -1,0 +1,124 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 8% 5.5%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 8% 5.5%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 255 90% 68%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 12%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 5% 12%;
+    --muted-foreground: 240 5% 64%;
+    --accent: 160 84% 45%;
+    --accent-foreground: 160 90% 8%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5% 15%;
+    --input: 240 5% 15%;
+    --ring: 255 90% 68%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  ::selection {
+    background: hsl(255 90% 68% / 0.35);
+  }
+}
+
+@layer utilities {
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / 0.35) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.35) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .bg-glow {
+    background:
+      radial-gradient(ellipse 60% 45% at 50% -5%, hsl(255 90% 68% / 0.22), transparent 70%),
+      radial-gradient(ellipse 40% 30% at 85% 10%, hsl(160 84% 45% / 0.08), transparent 70%);
+  }
+
+  .text-gradient {
+    @apply bg-gradient-to-br from-white via-white to-brand-soft bg-clip-text text-transparent;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+}
+
+/* markdown rendered inside chat bubbles */
+.md {
+  @apply text-[15px] leading-7;
+}
+.md > * + * {
+  @apply mt-3;
+}
+.md p {
+  @apply whitespace-pre-wrap;
+}
+.md h1,
+.md h2,
+.md h3 {
+  @apply font-semibold tracking-tight text-foreground;
+}
+.md h1 {
+  @apply text-xl;
+}
+.md h2 {
+  @apply text-lg;
+}
+.md h3 {
+  @apply text-base;
+}
+.md ul {
+  @apply list-disc space-y-1 pl-5;
+}
+.md ol {
+  @apply list-decimal space-y-1 pl-5;
+}
+.md code {
+  @apply rounded bg-white/10 px-1.5 py-0.5 font-mono text-[0.85em] text-brand-soft;
+}
+.md pre {
+  @apply overflow-x-auto rounded-xl border border-border bg-black/50 p-4;
+}
+.md pre code {
+  @apply bg-transparent p-0 text-foreground;
+}
+.md a {
+  @apply text-brand-soft underline underline-offset-4;
+}
+.md blockquote {
+  @apply border-l-2 border-brand pl-4 text-muted-foreground;
+}
+.md table {
+  @apply w-full border-collapse text-sm;
+}
+.md th,
+.md td {
+  @apply border border-border px-3 py-1.5 text-left;
+}
+.md hr {
+  @apply border-border;
+}
