@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+.next/
+out/
+dist/
+.turbo/
+*.tsbuildinfo
+
+# env & secrets
+.env
+.env.*
+!.env.example
+keys/
+*.json.key
+*.pem
+
+# tests
+coverage/
+test-ledger/
+.anchor/
+
+# solana / anchor
+target/
+.idl.json
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
