@@ -1,0 +1,61 @@
+<svg width="1200" height="620" viewBox="0 0 1200 620" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="mindit demo terminal">
+  <defs>
+    <linearGradient id="bg" x1="600" y1="0" x2="600" y2="620" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0d0b14"/>
+      <stop offset="1" stop-color="#09090b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(600 40) rotate(90) scale(420 620)">
+      <stop stop-color="#7c5cff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#7c5cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="border" x1="80" y1="90" x2="1120" y2="530" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7c5cff" stop-opacity="0.5"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#3ddc97" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="620" fill="url(#bg)"/>
+  <rect width="1200" height="620" fill="url(#glow)"/>
+
+  <text x="80" y="70" fill="#fafafa" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="30" font-weight="600" letter-spacing="-1">mindit<tspan fill="#7c5cff">.</tspan></text>
+  <text x="1120" y="70" text-anchor="end" fill="#8b8b95" font-family="ui-monospace, Menlo, monospace" font-size="16">devnet · free trial</text>
+
+  <rect x="80" y="100" width="1040" height="440" rx="24" fill="#0c0c10" stroke="url(#border)" stroke-width="1.5"/>
+  <rect x="80" y="100" width="1040" height="52" rx="24" fill="#111116"/>
+  <rect x="80" y="128" width="1040" height="24" fill="#111116"/>
+  <circle cx="112" cy="126" r="6" fill="#ef4444" fill-opacity="0.7"/>
+  <circle cx="134" cy="126" r="6" fill="#eab308" fill-opacity="0.7"/>
+  <circle cx="156" cy="126" r="6" fill="#22c55e" fill-opacity="0.7"/>
+  <text x="600" y="131" text-anchor="middle" fill="#71717a" font-family="ui-monospace, Menlo, monospace" font-size="14">~/mindit</text>
+
+  <g font-family="ui-monospace, Menlo, monospace" font-size="18">
+    <text x="116" y="198" fill="#3ddc97">$</text>
+    <text x="144" y="198" fill="#d4d4d8">docker compose up</text>
+
+    <text x="144" y="230" fill="#71717a" font-size="16"># postgres, redis, ollama and the app are up</text>
+    <text x="144" y="256" fill="#71717a" font-size="16"># open http://localhost:3000</text>
+
+    <text x="116" y="310" fill="#a48bff">you</text>
+    <text x="164" y="310" fill="#52525b">›</text>
+    <text x="192" y="310" fill="#e4e4e7">explain solana PDAs in one paragraph</text>
+
+    <text x="116" y="352" fill="#a48bff">mindit</text>
+    <text x="194" y="352" fill="#52525b">›</text>
+    <text x="222" y="352" fill="#a1a1aa">a program derived address is an account address</text>
+    <text x="222" y="380" fill="#a1a1aa">owned by a program, derived from seeds plus</text>
+    <text x="222" y="408" fill="#a1a1aa">the program id, so the program can sign for it…</text>
+
+    <text x="116" y="470" fill="#3ddc97">done</text>
+    <text x="172" y="470" fill="#52525b">·</text>
+    <text x="192" y="470" fill="#71717a">214 tokens</text>
+    <text x="310" y="470" fill="#52525b">·</text>
+    <text x="330" y="470" fill="#3ddc97">$0.00042</text>
+  </g>
+
+  <g font-family="ui-monospace, Menlo, monospace" font-size="14">
+    <rect x="880" y="440" width="200" height="64" rx="14" fill="#15121f" stroke="#7c5cff" stroke-opacity="0.3"/>
+    <text x="900" y="466" fill="#71717a">cost so far</text>
+    <text x="900" y="490" fill="#3ddc97" font-size="20">$0.00042</text>
+  </g>
+</svg>
