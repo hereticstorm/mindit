@@ -18,7 +18,18 @@
 
 > your own chatgpt + image generator, powered by open models. users pay cents per use in USDC on solana. fork it, deploy it, earn from it.
 
-mindit is a full, self-hostable AI chat app: streaming responses, pluggable models, embedded wallets, and real per-use billing in USDC. normies sign in with google or email and never see the words "seed phrase" or "gas". devs clone it, run one command, and get a paid AI product they can rebrand.
+mindit is a full, self-hostable AI workspace: **chat, image generation, audio generation, and research**, all from one composer. streaming responses, pluggable models, embedded wallets, and real per-use billing in USDC. normies sign in with google or email and never see the words "seed phrase" or "gas". devs clone it, run one command, and get a paid AI product they can rebrand.
+
+### four modes, one composer
+
+| mode | what it does | backends |
+|---|---|---|
+| 💬 **chat** | streaming answers with open models | ollama, deepseek, any openai-compatible |
+| 🖼️ **image** | text to pictures, 5 aspect ratios, download | replicate, fal, together, comfyui, offline demo |
+| 🔊 **audio** | scripts to speech, voice picker, waveform player | elevenlabs, openai-compatible tts, offline demo |
+| 🔎 **research** | searches the web, reads sources, writes a cited answer | duckduckgo + wikipedia fallback, any chat model |
+
+image and audio fall back to offline demo backends (gradient art / a pentatonic chime) when no api key is set, so every mode works on first run.
 
 ## quick start
 
@@ -62,6 +73,22 @@ MINDIT_LLM_DEFAULT=deepseek
 
 that's the only setup step. no deepseek account is needed for the default local experience.
 
+### real images and speech (optional)
+
+image and audio modes work offline with demo backends. swap in real ones with env:
+
+```bash
+# images: replicate | fal | together | comfyui
+MINDIT_IMAGE_PROVIDER=replicate
+REPLICATE_API_TOKEN=...
+
+# speech: elevenlabs | openai-tts
+MINDIT_AUDIO_PROVIDER=elevenlabs
+ELEVENLABS_API_KEY=...
+```
+
+research mode needs no keys: it searches via duckduckgo and falls back to wikipedia, then streams a cited answer from whichever chat model you picked.
+
 ## deploy in 10 minutes
 
 1. **fork / clone** this repo.
@@ -77,10 +104,13 @@ that's the only setup step. no deepseek account is needed for the default local 
 
 | | feature | status | what it does |
 |---|---|---|---|
-| 💬 | streaming chat | ✅ phase 1 | open models, token-by-token, markdown |
-| 🔌 | provider interface | ✅ phase 1 | deepseek, ollama, any openai-compatible endpoint |
-| 🐳 | one-command local | ✅ phase 1 | `docker compose up` gives you the whole app |
-| 🖼️ | image generation tool | 🚧 phase 4 | the model calls an image backend when it decides to draw |
+| 💬 | streaming chat | ✅ | open models, token-by-token, markdown |
+| 🔌 | provider interface | ✅ | deepseek, ollama, any openai-compatible endpoint |
+| 🐳 | one-command local | ✅ | `docker compose up` gives you the whole app |
+| 🖼️ | image generation | ✅ | the model decides when to draw, or use image mode directly. progress state, downloads, 5 aspect ratios |
+| 🔊 | audio generation | ✅ | text-to-speech with a voice picker and animated waveform player |
+| 🔎 | research mode | ✅ | web search, source cards, cited answers |
+| 📂 | conversations sidebar | ✅ | saved locally, ⌘K new chat, deep links like `/chat?mode=image` |
 | 👛 | embedded wallets | 🚧 phase 2 | google/email login -> solana wallet, phantom/backpack via SIWS |
 | 💸 | pay per use | 🚧 phase 3 | USDC top-ups, per-user PDA, batched settlement |
 | 🎁 | free trial | 🚧 phase 2 | 10 messages, rate-limited and abuse-checked |
@@ -99,10 +129,14 @@ flowchart LR
   end
 
   UI --> API
-  API --> REG["provider registry"]
+  API --> REG["provider registry<br/>chat + research"]
   REG --> OLL["ollama"]
   REG --> DS["deepseek"]
   REG --> OAI["openai-compatible"]
+
+  API --> IMG["image providers<br/>replicate · fal · together · comfyui · demo"]
+  API --> AUD["audio providers<br/>elevenlabs · openai-tts · demo"]
+  API --> SRCH["web search<br/>duckduckgo + wikipedia"]
 
   API --> LED["ledger<br/>phase 3"]
   LED --> PG[("postgres")]
@@ -112,7 +146,6 @@ flowchart LR
   LED --> SC["mindit_credits<br/>anchor program"]
   SC --> USD[("USDC vault")]
 
-  API --> IMG["image providers<br/>phase 4"]
   SC --> REC["usage receipts<br/>merkle roots"]
 ```
 
@@ -139,9 +172,10 @@ flowchart LR
 ## repo layout
 
 ```text
-apps/web                  next.js app + api routes
-packages/llm-providers    provider interface + adapters
-packages/image-providers  image backends (phase 4)
+apps/web                  next.js app + api routes (chat, images, audio, research)
+packages/llm-providers    chat provider interface + adapters
+packages/image-providers  image backends (replicate, fal, together, comfyui, demo)
+packages/audio-providers  speech backends (elevenlabs, openai-tts, demo)
 packages/ledger           idempotent credit/debit engine (phase 3)
 programs/credits          anchor program (phase 3)
 docs/                     architecture + guides
@@ -154,9 +188,10 @@ everything lives in [`.env.example`](.env.example), commented. app-owned variabl
 ## roadmap
 
 - [x] **phase 1** - monorepo, docker, chat ui, provider interface (ollama / deepseek / openai-compatible), streaming
+- [x] **modes** - image, audio and research modes with animated ui, offline demo backends, local conversation history
 - [ ] **phase 2** - privy login, embedded wallet, SIWS, trial credits, abuse limits
 - [ ] **phase 3** - anchor credit program, top-ups, ledger, batched settlement, devnet faucet
-- [ ] **phase 4** - image tool, storage, compressed NFT mint
+- [ ] **phase 4** - image storage in s3, compressed NFT mint
 - [ ] **phase 5** - admin dashboard, docs, launch kit, semantic releases
 
 see [docs/architecture.md](docs/architecture.md) for the full design.
