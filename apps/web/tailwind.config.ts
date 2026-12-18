@@ -96,6 +96,10 @@ const config: Config = {
           "0%, 60%, 100%": { transform: "translateY(0)", opacity: "0.35" },
           "30%": { transform: "translateY(-4px)", opacity: "1" },
         },
+        "pulse-soft": {
+          "0%, 100%": { opacity: "0.35" },
+          "50%": { opacity: "1" },
+        },
         "gradient-x": {
           "0%, 100%": { backgroundPosition: "0% 50%" },
           "50%": { backgroundPosition: "100% 50%" },
@@ -112,6 +116,7 @@ const config: Config = {
         caret: "caret 1s step-end infinite",
         shimmer: "shimmer 2.5s linear infinite",
         typing: "typing 1.2s ease-in-out infinite",
+        "pulse-soft": "pulse-soft 1.8s ease-in-out infinite",
         "gradient-x": "gradient-x 8s ease infinite",
       },
     },

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { ChatApp } from "@/components/chat/chat-app";
+import { Workspace } from "@/components/workspace/workspace";
 
 export const metadata: Metadata = {
   title: "chat",
-  description: "chat with open models, pay per message.",
+  description: "chat, images, audio and research with open models. pay per use in USDC.",
 };
 
 export default function ChatPage() {
-  return <ChatApp />;
+  return <Workspace />;
 }

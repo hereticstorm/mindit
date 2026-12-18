@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: "%s - mindit",
   },
   description:
-    "your own chatgpt + image generator, powered by open models. users pay cents per use in USDC on solana. fork it, deploy it, earn from it.",
+    "your own chatgpt + image generator, powered by open models. chat, draw, speak and research. users pay cents per use in USDC on solana. fork it, deploy it, earn from it.",
   keywords: ["ai chat", "solana", "usdc", "open source", "self-hosted", "llm"],
   openGraph: {
     title: "mindit",
