@@ -12,18 +12,26 @@ type Line = {
 
 const SCRIPT: Line[] = [
   { kind: "command", text: "docker compose up" },
-  { kind: "output", text: "✔ postgres   ready", tone: "mint", pause: 100 },
-  { kind: "output", text: "✔ redis      ready", tone: "mint", pause: 100 },
-  { kind: "output", text: "✔ ollama     ready", tone: "mint", pause: 100 },
-  { kind: "output", text: "✔ mindit     http://localhost:3000", tone: "mint", pause: 650 },
+  { kind: "output", text: "✔ postgres   ready", tone: "mint", pause: 90 },
+  { kind: "output", text: "✔ redis      ready", tone: "mint", pause: 90 },
+  { kind: "output", text: "✔ ollama     ready", tone: "mint", pause: 90 },
+  { kind: "output", text: "✔ mindit     http://localhost:3000", tone: "mint", pause: 600 },
   { kind: "space", text: "" },
-  { kind: "chat", text: "you › explain solana PDAs in one line", tone: "brand" },
+  { kind: "chat", text: "you › chat · explain solana PDAs in one line", tone: "brand" },
   {
     kind: "output",
     text: "mindit › an address a program can sign for, derived from seeds.",
-    pause: 350,
+    pause: 320,
   },
-  { kind: "meta", text: "done · 38 tokens · $0.000011", tone: "mint", pause: 2600 },
+  { kind: "meta", text: "done · 38 tokens · $0.000011", tone: "mint", pause: 900 },
+  { kind: "space", text: "" },
+  { kind: "chat", text: "you › image · a neon koi fish swimming through clouds", tone: "brand" },
+  { kind: "output", text: "mindit › painting … image ready in 1.2s", pause: 320 },
+  { kind: "meta", text: "done · 1024×1024 · $0.0030", tone: "mint", pause: 900 },
+  { kind: "space", text: "" },
+  { kind: "chat", text: "you › research · what changed in solana token extensions?", tone: "brand" },
+  { kind: "output", text: "mindit › read 5 sources · writing a cited answer", pause: 320 },
+  { kind: "meta", text: "done · 5 sources · $0.0009", tone: "mint", pause: 2800 },
 ];
 
 export function TerminalDemo() {
@@ -33,6 +41,9 @@ export function TerminalDemo() {
 
   useEffect(() => {
     let cancelled = false;
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const sleep = (ms: number) =>
       new Promise<void>((resolve) => {
         setTimeout(resolve, ms);
@@ -43,30 +54,35 @@ export function TerminalDemo() {
         setCompleted([]);
         setActive(null);
         setTyped("");
-        await sleep(500);
+        await sleep(400);
 
         for (const line of SCRIPT) {
           if (cancelled) return;
 
           if (line.kind === "command" || line.kind === "chat") {
+            if (reduce) {
+              setCompleted((previous) => [...previous, line]);
+              continue;
+            }
             setActive(line);
             for (let index = 1; index <= line.text.length; index += 1) {
               if (cancelled) return;
               setTyped(line.text.slice(0, index));
-              await sleep(line.kind === "command" ? 24 : 17);
+              await sleep(line.kind === "command" ? 22 : 14);
             }
-            await sleep(240);
+            await sleep(200);
             setCompleted((previous) => [...previous, line]);
             setActive(null);
             setTyped("");
           } else if (line.kind === "space") {
             setCompleted((previous) => [...previous, line]);
           } else {
-            await sleep(line.pause ?? 160);
+            await sleep(reduce ? 0 : (line.pause ?? 140));
             setCompleted((previous) => [...previous, line]);
           }
         }
 
+        if (reduce) return;
         await sleep(3000);
       }
     }
@@ -97,14 +113,14 @@ export function TerminalDemo() {
           </span>
         </div>
 
-        <div className="flex min-h-[268px] flex-col p-5 font-mono text-[12.5px] leading-6 sm:text-[13px]">
+        <div className="flex h-[312px] flex-col justify-center overflow-hidden p-5 font-mono text-[12px] leading-6 sm:text-[12.5px]">
           {completed.map((line, index) => (
             <TerminalLine key={`${line.kind}-${index}`} line={line} />
           ))}
           {active ? (
             <TerminalLine line={{ ...active, text: typed }} typing />
           ) : (
-            <span className="mt-1 inline-flex h-4 items-center">
+            <span className="mt-0.5 inline-flex h-4 items-center">
               <span className="inline-block h-3.5 w-1.5 animate-caret bg-brand/80" />
             </span>
           )}
@@ -115,7 +131,7 @@ export function TerminalDemo() {
 }
 
 function TerminalLine({ line, typing }: { line: Line; typing?: boolean }) {
-  if (line.kind === "space") return <div className="h-3" />;
+  if (line.kind === "space") return <div className="h-2.5" />;
 
   const tone =
     line.tone === "mint"

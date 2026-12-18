@@ -12,6 +12,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import { ModesShowcase } from "@/components/modes-showcase";
 import { Reveal } from "@/components/reveal";
 import { TerminalDemo } from "@/components/terminal-demo";
 import { buttonVariants } from "@/components/ui/button";
@@ -31,6 +32,9 @@ export default function HomePage() {
             mindit<span className="text-brand">.</span>
           </Link>
           <nav className="hidden items-center gap-6 text-[13px] text-muted-foreground sm:flex">
+            <a href="#modes" className="transition-colors hover:text-foreground">
+              modes
+            </a>
             <a href="#features" className="transition-colors hover:text-foreground">
               features
             </a>
@@ -125,9 +129,9 @@ export default function HomePage() {
             <div className="mx-auto mt-12 grid max-w-3xl grid-cols-2 gap-y-6 sm:grid-cols-4 sm:divide-x sm:divide-white/[0.06]">
               {[
                 ["1 command", "local setup"],
+                ["4 modes", "chat · image · audio · research"],
                 ["10 free", "messages"],
                 ["MIT", "licensed"],
-                ["devnet", "ready"],
               ].map(([value, label]) => (
                 <div key={label} className="text-center">
                   <p className="text-lg font-medium tracking-tight">{value}</p>
@@ -157,7 +161,20 @@ export default function HomePage() {
         </div>
       </div>
 
-      <section id="features" className="mx-auto w-full max-w-6xl px-6 py-24">
+      <section id="modes" className="mx-auto w-full max-w-6xl px-6 pb-4 pt-24">
+        <Reveal>
+          <SectionHeading
+            eyebrow="four modes"
+            title="chat. draw. speak. research."
+            description="one composer, four backends. switch modes in a click and pay only for what you use."
+          />
+        </Reveal>
+        <Reveal delay={80} className="mt-12">
+          <ModesShowcase />
+        </Reveal>
+      </section>
+
+      <section id="features" className="mx-auto w-full max-w-6xl px-6 pb-24 pt-20">
         <Reveal>
           <SectionHeading
             eyebrow="the product"
@@ -389,20 +406,20 @@ const FEATURES = [
   {
     icon: ImageIcon,
     title: "images as a tool",
-    body: "the model decides when to draw and calls your image backend. progress, storage, and an optional mint.",
+    body: "the model decides when to draw and calls your image backend. pick an aspect ratio, get the picture, keep it, mint it later.",
     span: "lg:col-span-2",
-    chips: ["replicate", "fal", "together", "comfyui"],
+    chips: ["replicate", "fal", "together", "comfyui", "5 aspect ratios"],
   },
   {
     icon: Server,
     title: "self-host or earn",
-    body: "docker compose up locally, deploy anywhere. rebrand it and keep the margin.",
+    body: "chat, image, audio and research out of the box. docker compose up locally, deploy anywhere, rebrand it and keep the margin.",
     span: "",
   },
   {
     icon: Receipt,
     title: "verifiable receipts",
-    body: "usage roots go on-chain. prompts stay in your database. merkle receipts prove cost without doxxing chats.",
+    body: "usage roots go on-chain. prompts stay in your database. merkle receipts prove cost without doxxing chats. speech and images meter the same way.",
     span: "lg:col-span-2",
     chips: ["merkle root on-chain", "prompts stay private"],
   },
