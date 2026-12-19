@@ -61,13 +61,11 @@ function SidebarContent({
 
       <div className="mt-2 flex-1 overflow-y-auto px-2 pb-2">
         <p className="px-2 pb-1.5 pt-2 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground/35">
-          recents
+          history
         </p>
 
         {conversations.length === 0 && (
-          <p className="px-2 py-3 text-[11px] text-muted-foreground/40">
-            nothing here yet. say hi.
-          </p>
+          <p className="px-2 py-3 text-[11px] text-muted-foreground/40">no chats yet.</p>
         )}
 
         <div className="space-y-0.5">

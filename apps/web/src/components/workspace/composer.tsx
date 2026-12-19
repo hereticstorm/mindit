@@ -145,7 +145,7 @@ export function Composer(props: ComposerProps) {
 
           {demoHint && (mode === "image" || mode === "audio") && (
             <span className="hidden truncate font-mono text-[9px] uppercase tracking-wider text-amber-300/45 sm:inline">
-              demo backend
+              offline demo
             </span>
           )}
         </div>
