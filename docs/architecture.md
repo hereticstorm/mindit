@@ -91,3 +91,11 @@ adding a backend means adding one adapter and one env var. see [guides/add-a-mod
 - **keeper is capped.** daily spend and max top-up are env limits, not hopes.
 - **moderation is a hook.** the default blocklist is intentionally small; deployers can swap in a classifier.
 - **no private keys in the repo.** `keys/` is gitignored and `.env.example` only has empty values.
+
+## provider layers
+
+- chat / research: `packages/llm-providers` (ollama, deepseek, any openai-compatible endpoint — which includes most DePIN inference networks)
+- image: `packages/image-providers` (pollinations, cloudflare, huggingface, replicate, fal, together, comfyui, demo)
+- audio: `packages/audio-providers` (elevenlabs, openai-tts, replicate, demo)
+
+every adapter is selected by env, keeps its key server-side, and is exercised through the same rate limiter, moderation hook and cost meter. for the on-chain model idea (weights hash, registry, fine-tune revenue share) see [vision/onchain-models.md](vision/onchain-models.md).

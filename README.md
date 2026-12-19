@@ -25,11 +25,11 @@ mindit is a full, self-hostable AI workspace: **chat, image generation, audio ge
 | mode | what it does | backends |
 |---|---|---|
 | 💬 **chat** | streaming answers with open models | ollama, deepseek, any openai-compatible |
-| 🖼️ **image** | text to pictures, 5 aspect ratios, download | replicate, fal, together, comfyui, offline demo |
-| 🔊 **audio** | scripts to speech, voice picker, waveform player | elevenlabs, openai-compatible tts, offline demo |
+| 🖼️ **image** | text to pictures, 5 aspect ratios, download | pollinations (keyless), cloudflare, huggingface, replicate, fal, together, comfyui |
+| 🔊 **audio** | scripts to speech, voice picker, waveform player | elevenlabs, openai-compatible tts, replicate audio, offline demo |
 | 🔎 **research** | searches the web, reads sources, writes a cited answer | duckduckgo + wikipedia fallback, any chat model |
 
-image and audio fall back to offline demo backends (gradient art / a pentatonic chime) when no api key is set, so every mode works on first run.
+image works with **no key at all** out of the box (`MINDIT_IMAGE_PROVIDER=pollinations`). cloudflare workers ai's free tier (~170 flux images/day with `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`) is the best recurring-free upgrade. audio falls back to an offline chime until you add a key.
 
 ## quick start
 
@@ -73,16 +73,17 @@ MINDIT_LLM_DEFAULT=deepseek
 
 that's the only setup step. no deepseek account is needed for the default local experience.
 
-### real images and speech (optional)
+### real images and speech
 
-image and audio modes work offline with demo backends. swap in real ones with env:
+images work on first run with no account: `MINDIT_IMAGE_PROVIDER=pollinations` is keyless (rate limited). swap or upgrade with env:
 
 ```bash
-# images: replicate | fal | together | comfyui
-MINDIT_IMAGE_PROVIDER=replicate
-REPLICATE_API_TOKEN=...
+# images: pollinations | cloudflare | huggingface | replicate | fal | together | comfyui
+MINDIT_IMAGE_PROVIDER=cloudflare          # free tier ~170 flux images/day
+CLOUDFLARE_ACCOUNT_ID=...
+CLOUDFLARE_API_TOKEN=...
 
-# speech: elevenlabs | openai-tts
+# speech: elevenlabs | openai-tts | replicate
 MINDIT_AUDIO_PROVIDER=elevenlabs
 ELEVENLABS_API_KEY=...
 ```
@@ -193,6 +194,7 @@ everything lives in [`.env.example`](.env.example), commented. app-owned variabl
 - [ ] **phase 3** - anchor credit program, top-ups, ledger, batched settlement, devnet faucet
 - [ ] **phase 4** - image storage in s3, compressed NFT mint
 - [ ] **phase 5** - admin dashboard, docs, launch kit, semantic releases
+- [ ] **phase 6** - on-chain model registry + fine-tuned open model with USDC revenue share. see [docs/vision/onchain-models.md](docs/vision/onchain-models.md)
 
 see [docs/architecture.md](docs/architecture.md) for the full design.
 
