@@ -3,4 +3,7 @@ export * from "./adapters/replicate";
 export * from "./adapters/fal";
 export * from "./adapters/together";
 export * from "./adapters/comfyui";
+export * from "./adapters/cloudflare";
+export * from "./adapters/pollinations";
+export * from "./adapters/huggingface";
 export * from "./adapters/demo";
