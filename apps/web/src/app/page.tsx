@@ -75,7 +75,7 @@ export default function HomePage() {
                   <span className="absolute inline-flex size-full animate-ping rounded-full bg-mint opacity-60" />
                   <span className="relative inline-flex size-1.5 rounded-full bg-mint" />
                 </span>
-                open source · self-hostable · USDC on solana
+                open source · self-hostable · paid in USDC
               </span>
             </Reveal>
 
@@ -89,8 +89,8 @@ export default function HomePage() {
 
             <Reveal delay={160}>
               <p className="mx-auto mt-6 max-w-2xl text-pretty text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-                your own chatgpt + image generator, powered by open models. users pay
-                cents per use in USDC on solana. fork it, deploy it, earn from it.
+                chat, draw, speak, research. open models, cents per use in USDC on
+                solana. fork it, deploy it, keep the margin.
               </p>
             </Reveal>
 
@@ -116,7 +116,7 @@ export default function HomePage() {
 
             <Reveal delay={320}>
               <p className="mt-4 text-[11px] text-muted-foreground/70">
-                no seed phrase. no gas. 10 free messages, then fractions of a cent.
+                10 free messages. no seed phrase, no gas, no card.
               </p>
             </Reveal>
           </div>
@@ -166,7 +166,7 @@ export default function HomePage() {
           <SectionHeading
             eyebrow="four modes"
             title="chat. draw. speak. research."
-            description="one composer, four backends. switch modes in a click and pay only for what you use."
+            description="one composer, four backends. switch in a click, pay per use."
           />
         </Reveal>
         <Reveal delay={80} className="mt-12">
@@ -177,9 +177,9 @@ export default function HomePage() {
       <section id="features" className="mx-auto w-full max-w-6xl px-6 pb-24 pt-20">
         <Reveal>
           <SectionHeading
-            eyebrow="the product"
-            title="a real AI app, not a wrapper with a stripe link."
-            description="everything you need to launch a paid AI product, and nothing that locks you into someone else's cloud."
+            eyebrow="under the hood"
+            title="not a wrapper. a product."
+            description="everything you need to launch a paid AI app. nothing you don't."
           />
         </Reveal>
 
@@ -218,7 +218,7 @@ export default function HomePage() {
             <SectionHeading
               eyebrow="how it works"
               title="three steps. no crypto homework."
-              description="normies never see a seed phrase or a gas fee. devs get the on-chain plumbing handled."
+              description="no seed phrase, no gas fee. sign in and go."
             />
           </Reveal>
 
@@ -252,7 +252,7 @@ export default function HomePage() {
           <SectionHeading
             eyebrow="the difference"
             title="same product. better plumbing."
-            description="a typical AI wrapper rents everything and keeps the margin. mindit is yours."
+            description="a wrapper rents everything and keeps the margin. this one's yours."
           />
         </Reveal>
 
@@ -299,12 +299,11 @@ export default function HomePage() {
                 fork it. deploy it. earn from it.
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
-                one command to run it, an afternoon to rebrand it, and a pricing file
-                between you and your first dollar.
+                one command to run it. an afternoon to rebrand it.
               </p>
               <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
                 <Link href="/chat" className={buttonVariants({ size: "lg", variant: "brand" })}>
-                  try the chat <ArrowRight />
+                  try it <ArrowRight />
                 </Link>
                 <a
                   href={`${GITHUB_URL}#quick-start`}
@@ -324,7 +323,7 @@ export default function HomePage() {
             <span className="font-semibold text-foreground/80">
               mindit<span className="text-brand">.</span>
             </span>
-            built for the open web. MIT licensed.
+            MIT licensed. built in the open.
           </p>
           <div className="flex items-center gap-5">
             <Link href="/chat" className="transition-colors hover:text-foreground">
@@ -373,13 +372,13 @@ function SectionHeading({
 }
 
 const PROVIDERS = [
-  "ollama",
   "deepseek",
   "openai-compatible",
   "groq",
   "together",
   "lm studio",
   "vllm",
+  "ollama",
   "comfyui",
 ];
 
@@ -387,39 +386,39 @@ const FEATURES = [
   {
     icon: CircleDollarSign,
     title: "pay per message",
-    body: "USDC on solana, metered in fractions of a cent. no subscription, no minimum, no card on file.",
+    body: "USDC on solana, metered in fractions of a cent. no subscription, no card.",
     span: "lg:col-span-2",
-    chips: ["$0.00042 / chat", "no subscription", "settles in batches"],
+    chips: ["$0.00042 / chat", "settles in batches", "10 free to start"],
   },
   {
     icon: Wallet,
     title: "login = wallet",
-    body: "google or email in, embedded wallet out. phantom and backpack work too, with SIWS.",
+    body: "google or email in, embedded wallet out. phantom and backpack too.",
     span: "",
   },
   {
     icon: Cpu,
     title: "bring your own model",
-    body: "deepseek, ollama, or any openai-compatible endpoint. one interface, one env var.",
+    body: "deepseek, ollama, or any openai-compatible endpoint. one env var.",
     span: "",
   },
   {
     icon: ImageIcon,
-    title: "images as a tool",
-    body: "the model decides when to draw and calls your image backend. pick an aspect ratio, get the picture, keep it, mint it later.",
+    title: "images on tap",
+    body: "the model calls your image backend when it decides to draw. five aspect ratios, keep the result.",
     span: "lg:col-span-2",
-    chips: ["replicate", "fal", "together", "comfyui", "5 aspect ratios"],
+    chips: ["replicate", "fal", "together", "comfyui"],
   },
   {
     icon: Server,
     title: "self-host or earn",
-    body: "chat, image, audio and research out of the box. docker compose up locally, deploy anywhere, rebrand it and keep the margin.",
+    body: "four modes out of the box. run it locally, deploy anywhere, keep the margin.",
     span: "",
   },
   {
     icon: Receipt,
     title: "verifiable receipts",
-    body: "usage roots go on-chain. prompts stay in your database. merkle receipts prove cost without doxxing chats. speech and images meter the same way.",
+    body: "usage roots on-chain, prompts in your database. proof of cost without the chats.",
     span: "lg:col-span-2",
     chips: ["merkle root on-chain", "prompts stay private"],
   },
@@ -429,25 +428,25 @@ const STEPS = [
   {
     icon: Wallet,
     title: "sign in",
-    body: "tap google or email. an embedded solana wallet is created for you. no extension, no seed phrase.",
+    body: "google or email. a wallet is created for you. no extension, no seed phrase.",
   },
   {
     icon: Zap,
-    title: "chat",
-    body: "pick a model and go. responses stream instantly. ask for an image and the model calls the image tool.",
+    title: "use it",
+    body: "chat, draw, speak or research. everything streams as it's made.",
   },
   {
     icon: CircleDollarSign,
     title: "top up when low",
-    body: "pay USDC on devnet or mainnet. balance lives in a PDA, usage settles in batches, not per message.",
+    body: "pay USDC. balance sits in a PDA, usage settles in batches.",
   },
 ];
 
 const COMPARISON = [
-  { label: "billing", them: "stripe subscription", us: "USDC per use on solana" },
-  { label: "signup", them: "email + password", us: "google/email → embedded wallet" },
-  { label: "models", them: "one vendor", us: "open models + any OpenAI-compatible" },
-  { label: "hosting", them: "their cloud only", us: "self-host with docker compose" },
+  { label: "billing", them: "stripe subscription", us: "USDC per use" },
+  { label: "signup", them: "email + password", us: "google/email → wallet" },
+  { label: "models", them: "one vendor", us: "open models + any endpoint" },
+  { label: "hosting", them: "their cloud only", us: "your server, docker compose" },
   { label: "margin", them: "theirs", us: "yours" },
-  { label: "usage receipts", them: "none", us: "on-chain merkle roots" },
+  { label: "receipts", them: "none", us: "merkle roots on-chain" },
 ];

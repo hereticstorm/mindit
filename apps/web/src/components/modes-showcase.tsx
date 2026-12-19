@@ -9,9 +9,9 @@ import { ASPECT_RATIOS, MODES } from "@/components/workspace/modes";
 import type { Mode } from "@/components/workspace/types";
 
 const BLURBS: Record<Mode, string> = {
-  chat: "open models, token by token, markdown and code.",
-  image: "text to pictures. pick an aspect ratio, keep the result.",
-  audio: "scripts to speech in the voice you pick.",
+  chat: "open models, streamed token by token.",
+  image: "text to pictures. pick a shape, keep it.",
+  audio: "scripts to speech, in the voice you pick.",
   research: "searches the web, reads the sources, cites them.",
 };
 

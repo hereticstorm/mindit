@@ -10,11 +10,11 @@ export const metadata: Metadata = {
     template: "%s - mindit",
   },
   description:
-    "your own chatgpt + image generator, powered by open models. chat, draw, speak and research. users pay cents per use in USDC on solana. fork it, deploy it, earn from it.",
+    "chat, draw, speak, research. open models, cents per use in USDC on solana. fork it, deploy it, keep the margin.",
   keywords: ["ai chat", "solana", "usdc", "open source", "self-hosted", "llm"],
   openGraph: {
     title: "mindit",
-    description: "your own chatgpt + image generator, paid per use in USDC on solana.",
+    description: "chat, draw, speak, research. open models, cents per use in USDC on solana.",
     url: "/",
     siteName: "mindit",
     type: "website",
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "mindit",
-    description: "your own chatgpt + image generator, paid per use in USDC on solana.",
+    description: "chat, draw, speak, research. open models, cents per use in USDC on solana.",
   },
 };
 
