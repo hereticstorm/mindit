@@ -1,7 +1,10 @@
 import {
+  CloudflareImageProvider,
   ComfyUIImageProvider,
   DemoImageProvider,
   FalImageProvider,
+  HuggingFaceImageProvider,
+  PollinationsImageProvider,
   ReplicateImageProvider,
   TogetherImageProvider,
   type ImageProvider,
@@ -30,6 +33,30 @@ export function getImageProvider(): ImageProvider {
       break;
     case "comfyui":
       return new ComfyUIImageProvider({ baseUrl: process.env.MINDIT_COMFYUI_URL });
+    case "cloudflare":
+      if (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) {
+        return new CloudflareImageProvider({
+          accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
+          apiToken: process.env.CLOUDFLARE_API_TOKEN,
+          model: process.env.MINDIT_CLOUDFLARE_IMAGE_MODEL,
+        });
+      }
+      break;
+    case "huggingface":
+      if (process.env.HF_TOKEN) {
+        return new HuggingFaceImageProvider({
+          apiToken: process.env.HF_TOKEN,
+          model: process.env.MINDIT_HF_IMAGE_MODEL,
+        });
+      }
+      break;
+    case "pollinations":
+      // works keyless on the legacy host; an optional key raises the limits
+      return new PollinationsImageProvider({
+        apiKey: process.env.POLLINATIONS_API_KEY,
+        baseUrl: process.env.MINDIT_POLLINATIONS_BASE_URL,
+        model: process.env.MINDIT_POLLINATIONS_MODEL,
+      });
     default:
       break;
   }

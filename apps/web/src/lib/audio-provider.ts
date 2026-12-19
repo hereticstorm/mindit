@@ -2,6 +2,7 @@ import {
   DemoAudioProvider,
   ElevenLabsAudioProvider,
   OpenAITTSAudioProvider,
+  ReplicateAudioProvider,
   type AudioProvider,
 } from "@mindit/audio-providers";
 
@@ -30,6 +31,16 @@ export function getAudioProvider(): AudioProvider {
       }
       break;
     }
+    case "replicate":
+      if (process.env.REPLICATE_API_TOKEN && process.env.MINDIT_REPLICATE_AUDIO_MODEL) {
+        return new ReplicateAudioProvider({
+          apiToken: process.env.REPLICATE_API_TOKEN,
+          model: process.env.MINDIT_REPLICATE_AUDIO_MODEL,
+          inputField: process.env.MINDIT_REPLICATE_AUDIO_INPUT_FIELD,
+          voiceField: process.env.MINDIT_REPLICATE_AUDIO_VOICE_FIELD,
+        });
+      }
+      break;
     default:
       break;
   }
