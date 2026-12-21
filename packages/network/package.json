@@ -1,0 +1,25 @@
+{
+  "name": "@mindit/network",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "living model network: genome registry, dataset studio, experiment lab, contributions, local chain commitments",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mindit/ledger": "workspace:*",
+    "@mindit/vault": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
