@@ -31,3 +31,6 @@ target/
 .idea/
 .vscode/
 *.log
+
+# local mindit data (vault, network registry, ledger)
+.mindit/
