@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { Github, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Github, Network, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { modeConfig } from "./modes";
 import type { Conversation } from "./types";
@@ -118,6 +118,9 @@ function SidebarContent({
           </span>
         </div>
         <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-muted-foreground/45">
+          <Link href="/network" className="flex items-center gap-1.5 text-brand-soft/80 transition-colors hover:text-foreground">
+            <Network className="size-3" /> network lab
+          </Link>
           <a
             href={GITHUB_URL}
             target="_blank"
@@ -126,7 +129,7 @@ function SidebarContent({
           >
             <Github className="size-3" /> github
           </a>
-          <span>MIT · v0.1</span>
+          <span>MIT</span>
         </div>
       </div>
     </div>

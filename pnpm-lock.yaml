@@ -32,6 +32,9 @@ importers:
       '@mindit/llm-providers':
         specifier: workspace:*
         version: link:../../packages/llm-providers
+      '@mindit/network':
+        specifier: workspace:*
+        version: link:../../packages/network
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

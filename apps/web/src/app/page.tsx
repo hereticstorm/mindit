@@ -32,6 +32,9 @@ export default function HomePage() {
             mindit<span className="text-brand">.</span>
           </Link>
           <nav className="hidden items-center gap-6 text-[13px] text-muted-foreground sm:flex">
+            <Link href="/network" className="text-brand-soft transition-colors hover:text-foreground">
+              network
+            </Link>
             <a href="#modes" className="transition-colors hover:text-foreground">
               modes
             </a>
@@ -326,6 +329,9 @@ export default function HomePage() {
             MIT licensed. built in the open.
           </p>
           <div className="flex items-center gap-5">
+            <Link href="/network" className="transition-colors hover:text-foreground">
+              network
+            </Link>
             <Link href="/chat" className="transition-colors hover:text-foreground">
               chat
             </Link>
