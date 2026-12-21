@@ -31,6 +31,24 @@ mindit is a full, self-hostable AI workspace: **chat, image generation, audio ge
 
 image works with **no key at all** out of the box (`MINDIT_IMAGE_PROVIDER=pollinations`). cloudflare workers ai's free tier (~170 flux images/day with `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`) is the best recurring-free upgrade. audio falls back to an offline chime until you add a key.
 
+### the living model network
+
+beside `/chat` there is `/network` — a local, offline, inspectable pipeline for open intelligence:
+
+- **intelligence vault** — content-addressed artifacts: streaming sha-256, chunk manifests, dedupe, quota, integrity verification, gc, export, optional IPFS / S3 publishers
+- **model genome** — versioned model families with parent → child lineage, commitments and verification status
+- **dataset studio** — import text / markdown / json / jsonl, dedupe, edit, freeze versioned manifests, export training-ready jsonl, compare versions
+- **model lab** — reproducible experiment specs. `tiny-lm` is a **genuine** local training run (a tiny ≈3k-parameter neural model, not an LLM); `lora` / `qlora` / `simulated` are explicitly labeled offline demonstrations
+- **contribution network** — `submitted → validated → reviewed → accepted/rejected` with privacy, poisoning, repetition and duplicate checks; acceptance cuts a new dataset version and books a **simulated** reward
+- **verification layer** — compact hash commitments in a local chain mirror + an Anchor program source (`programs/models`). weights are never on-chain; a hash proves a commitment to bytes, not honest training
+- **simulated accounting** — idempotent double-entry ledger with creator shares, keeper limits and deterministic settlement batches. no token, no mainnet, no real funds
+
+```bash
+pnpm demo     # the whole 12-step journey in ~1s: collection → import → manifest → base model → real tiny training → registered & verified version → lineage → contribution → simulated settlement
+```
+
+then open [http://localhost:3000/network](http://localhost:3000/network). full write-up: [docs/network.md](docs/network.md).
+
 ## quick start
 
 ### one command (docker)
@@ -173,13 +191,16 @@ flowchart LR
 ## repo layout
 
 ```text
-apps/web                  next.js app + api routes (chat, images, audio, research)
+apps/web                  next.js app + api routes (chat, images, audio, research, /network lab, /api/network/*)
 packages/llm-providers    chat provider interface + adapters
-packages/image-providers  image backends (replicate, fal, together, comfyui, demo)
-packages/audio-providers  speech backends (elevenlabs, openai-tts, demo)
-packages/ledger           idempotent credit/debit engine (phase 3)
-programs/credits          anchor program (phase 3)
-docs/                     architecture + guides
+packages/image-providers  image backends (pollinations, cloudflare, huggingface, replicate, fal, together, comfyui, demo)
+packages/audio-providers  speech backends (elevenlabs, openai-tts, replicate, demo)
+packages/vault            content-addressed artifact storage (streaming sha-256, chunks, verify, gc, IPFS/S3 publishers)
+packages/ledger           idempotent double-entry ledger, creator splits, simulated settlement
+packages/network          model genome, dataset studio, tiny-LM trainer, experiment lab, contributions, local chain mirror, demo
+programs/models           Anchor program mindit_models (commitments only; source, not compiled here)
+programs/credits          Anchor credit program (phase 3, planned)
+docs/                     architecture, guides, network.md, vision
 ```
 
 ## configuration
@@ -190,6 +211,7 @@ everything lives in [`.env.example`](.env.example), commented. app-owned variabl
 
 - [x] **phase 1** - monorepo, docker, chat ui, provider interface (ollama / deepseek / openai-compatible), streaming
 - [x] **modes** - image, audio and research modes with animated ui, offline demo backends, local conversation history
+- [x] **living model network (local)** - vault, genome registry + lineage, dataset studio, real tiny-LM experiment runner, contribution lifecycle, local chain mirror, simulated ledger + `/network` lab. Anchor `mindit_models` source written (not yet compiled). see [docs/network.md](docs/network.md)
 - [ ] **phase 2** - privy login, embedded wallet, SIWS, trial credits, abuse limits
 - [ ] **phase 3** - anchor credit program, top-ups, ledger, batched settlement, devnet faucet
 - [ ] **phase 4** - image storage in s3, compressed NFT mint
