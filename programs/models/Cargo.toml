@@ -1,0 +1,20 @@
+[package]
+name = "mindit-models"
+version = "0.1.0"
+description = "mindit_models: compact commitments for model versions, datasets and evaluations"
+edition = "2021"
+
+[lib]
+name = "mindit_models"
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+
+[dependencies]
+anchor-lang = "0.31.1"

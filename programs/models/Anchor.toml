@@ -1,0 +1,18 @@
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+models = "83YUsgG4BQXoLpTkWX4is1RgHPyhv6Wf9owqmktrPRbY"
+
+[registry]
+url = "https://crates.io"
+
+[provider]
+cluster = "Localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "anchor test"
