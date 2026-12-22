@@ -131,6 +131,12 @@ export function NetworkLab() {
 
           <div className="ml-auto flex items-center gap-1.5">
             <Link
+              href="/world"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] text-brand-soft transition-colors hover:bg-white/[0.05] hover:text-foreground"
+            >
+              rookery ↗
+            </Link>
+            <Link
               href="/chat"
               className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
             >

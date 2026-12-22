@@ -308,7 +308,7 @@ export function Workspace() {
           const response = await fetch("/api/chat", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ messages: apiMessages, providerId, model: modelId, userId: userIdRef.current }),
+            body: JSON.stringify({ messages: apiMessages, providerId, model: modelId, modelKey: providerId === "lora" ? modelId : undefined, userId: userIdRef.current }),
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(await readError(response));
@@ -345,7 +345,7 @@ export function Workspace() {
           const response = await fetch("/api/research", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ query: text, providerId, model: modelId, userId: userIdRef.current }),
+            body: JSON.stringify({ query: text, providerId, model: modelId, modelKey: providerId === "lora" ? modelId : undefined, userId: userIdRef.current }),
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(await readError(response));

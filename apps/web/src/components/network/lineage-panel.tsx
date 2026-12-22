@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { BadgeCheck, FlaskConical, GitBranch, ShieldAlert, ShieldQuestion } from "lucide-react";
@@ -103,6 +105,7 @@ export function LineagePanel({
   const layout = useMemo(() => computeLayout(models), [models]);
   const anchorOn = snapshot.anchor?.enabled ?? false;
   const anchorRecord = selected ? snapshot.anchor?.mirror.find((item) => item.modelKey === selected.key) : undefined;
+  const selectedServer = selected ? snapshot.servers?.find((item) => item.modelKey === selected.key) : undefined;
 
   const ancestorKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -363,6 +366,42 @@ export function LineagePanel({
                 <BadgeCheck className="size-3.5 text-brand" />
                 {busy === "verify" ? "re-hashing…" : "re-verify artifacts"}
               </button>
+              {selected.adapterCid && selected.baseModel && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() =>
+                      void act("/api/network/serve", {
+                        action: selectedServer?.status === "running" ? "stop" : "start",
+                        modelKey: selected.key,
+                      }).catch(() => undefined)
+                    }
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[11px] transition-colors disabled:opacity-40",
+                      selectedServer?.status === "running"
+                        ? "border-mint/30 bg-mint/10 text-mint hover:bg-mint/20"
+                        : "border-brand/30 bg-brand/10 text-brand-soft hover:bg-brand/20",
+                    )}
+                  >
+                    {busy === "start" || busy === "stop"
+                      ? "starting model server…"
+                      : selectedServer?.status === "running"
+                        ? "stop serving"
+                        : "serve for chat"}
+                  </button>
+                  {selectedServer?.status === "running" && (
+                    <Link href="/chat" className="text-[11px] text-mint/85 underline-offset-2 hover:underline">
+                      pick it in /chat →
+                    </Link>
+                  )}
+                  {selectedServer?.status === "failed" && selectedServer.lastError && (
+                    <span className="max-w-[260px] truncate font-mono text-[10px] text-red-300/80" title={selectedServer.lastError}>
+                      {selectedServer.lastError}
+                    </span>
+                  )}
+                </>
+              )}
               {selected.simulatedTraining && (
                 <span className="inline-flex items-center gap-1.5 text-[10.5px] text-amber-300/70">
                   <FlaskConical className="size-3" /> came from a simulated run

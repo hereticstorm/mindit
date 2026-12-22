@@ -40,3 +40,4 @@ target/
 .lora-cache/
 .models/
 .mindit-anchor/
+.mindit*/
