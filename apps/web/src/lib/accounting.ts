@@ -117,6 +117,27 @@ export function recordInferenceUsage(network: MinditNetwork, input: InferenceUsa
       },
     });
 
+    try {
+      network.activity.append({
+        type: "inference.completed",
+        origin: "live",
+        actor: { kind: "user", id: userId, label: userId },
+        ...(model ? { target: { kind: "model", id: model.key } } : {}),
+        summary: `${input.kind} via ${input.provider}${model ? ` on ${model.key}` : ""} · charged ${charge} µ$ (provider cost ${providerCost} µ$)`,
+        data: {
+          kind: input.kind,
+          provider: input.provider,
+          modelKey: input.modelKey ?? null,
+          chargedMicros: charge,
+          providerCostMicros: providerCost,
+          requestId: input.requestId,
+          tokens: input.tokens ?? null,
+        },
+      });
+    } catch {
+      // activity logging must never break accounting
+    }
+
     return { recorded: true, chargedMicros: charge, providerCostMicros: providerCost, userId };
   } catch (error) {
     return {
