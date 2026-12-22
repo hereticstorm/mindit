@@ -70,7 +70,7 @@ adapter / dataset / evaluation commitments, an owner, a parent version and a lic
 | ledger, creator share, settlement batches | real code, **simulated accounting**. no funds move |
 | contributor rewards | **simulated, non-withdrawable, bounded** ($0.05 per accepted contribution, hard cap $5) |
 | remote storage adapters (IPFS, S3) | implemented, not exercised against live services here |
-| Anchor program | source written; Anchor CLI 0.31.1 was installed via avm, but SBF compilation is blocked in this environment (no rustup for `cargo-build-sbf`, low disk) — not compiled/tested |
+| Anchor program | **compiled and tested on a local validator** (`cargo-build-sbf` via the cached v1.57 platform tools with a rustup-less shim, 222 KB `.so`). `AnchorChainClient` + `scripts/anchor-e2e.ts` register base + child with parent account, attest both, and verify decoded on-chain accounts against local commitments. Optional on-chain mirror in `MinditNetwork` when `MINDIT_ANCHOR_*` env is set. **Not deployed to devnet/mainnet; local chain mirror remains the primary log.** |
 
 ### real open-weight model lifecycle
 
@@ -98,6 +98,40 @@ MINDIT_DATA_DIR=.mindit-lora MINDIT_HF_HOME=.lora-cache pnpm --filter @mindit/we
 ```
 
 env: `MINDIT_HF_HOME` (HF cache), `MINDIT_LORA_RUNNER=off` (force simulated fallback), `MINDIT_PYTHON`, `HF_TOKEN` (Hub export / gated repos).
+
+### anchor program on a local validator
+
+`programs/models` compiles to a 222 KB SBF program (`mindit_models`). Program id in this repo:
+`wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2` (generated dev keypair under
+`programs/models/target/deploy/mindit_models-keypair.json`, **never committed** — on a fresh clone, regenerate
+with `cargo build-sbf` and sync `declare_id!` + `Anchor.toml`, or `anchor keys sync`).
+
+```bash
+# build (needs a Solana SBF toolchain; on this machine the v1.57 platform-tools under
+# ~/.cache/solana/v1.57 were used with a shim because rustup is not installed)
+cargo build-sbf                      # or anchor build / cargo-build-sbf
+
+# local validator + deploy
+solana-test-validator --ledger .anchor-ledger --reset &
+solana-keygen new --no-bip39-passphrase -s -o .anchor-payer.json
+solana airdrop 500 "$(solana-keygen pubkey .anchor-payer.json)" --url http://127.0.0.1:8899
+solana program deploy programs/models/target/deploy/mindit_models.so \
+  --program-id programs/models/target/deploy/mindit_models-keypair.json \
+  --payer .anchor-payer.json --url http://127.0.0.1:8899
+
+# e2e: registers base + child (parent = base account), attests both, decodes accounts and compares
+MINDIT_ANCHOR_RPC_URL=http://127.0.0.1:8899 \
+MINDIT_ANCHOR_PROGRAM_ID=wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2 \
+MINDIT_ANCHOR_PAYER_KEYPAIR=.anchor-payer.json pnpm anchor:e2e
+```
+
+what `scripts/anchor-e2e.ts` checks: base + child `verified` flags, `parent == base ModelAccount`,
+`artifactRoot == artifactRootOf(artifactCids)`, `adapterHash/datasetHash/evalHash == sha256(cid)`, license,
+artifact count, and `listModels()` count.
+
+mirror mode in the app: set the same three `MINDIT_ANCHOR_*` variables for the web server. Every model
+registration/verification is then also sent to the cluster (best-effort; state in `<dataDir>/anchor.json`,
+surfaced on the lineage tab as on-chain account + tx signatures). Without them the app stays on the local mirror.
 
 ### inference accounting
 
@@ -171,7 +205,8 @@ submit contribution → validate → review → accept into v2 with simulated re
 
 - chat history still lives in localStorage, not in the vault/Postgres; inference accounting is booked in the simulated ledger, not settled on-chain
 - no real QLoRA: 4-bit needs CUDA/bitsandbytes; local LoRA runs on CPU/MPS (SmolLM2-135M ≈ 10 s for 18 short examples)
-- the Anchor program is still uncompiled (`cargo-build-sbf` needs rustup + the SBF toolchain; disk headroom was low in this session); the app uses the local chain mirror
+- the Anchor program compiles and runs on a local validator (`solana-test-validator`) and the app can mirror registrations/verifications to it; it is **not deployed to a public cluster** (no devnet deploy yet) and the local chain mirror remains the primary log. CI needs the SBF toolchain (or `anchor build` with rustup) to reproduce the build; committed `Cargo.lock` pins the crate graph.
+- the optional anchor mirror is best-effort: failures are recorded in `<dataDir>/anchor.json` and never fail local registration; only the payer key is supported as owner (`MINDIT_ANCHOR_PAYER_KEYPAIR`).
 - HF export is tested against mocks only (no token available in the session); gated/private model import needs a token and is not implemented in `fetchHuggingFaceModel`
 - creators earn only when the request passes a registered `modelKey`; the workspace UI does not send one yet (API smoke does)
 - no x402 handler, no distributed storage beyond the optional IPFS/S3 publishers, no token rewards
@@ -181,7 +216,7 @@ submit contribution → validate → review → accept into v2 with simulated re
 
 ## next sprint (suggested)
 
-1. finish P0: compile + test `programs/models` with Anchor (needs rustup + SBF platform tools + disk), deploy to **devnet only**, replace `LocalChainRegistry` with an Anchor client adapter behind the same snapshot contract.
+1. deploy `programs/models` to **devnet** when authorized (new program keypair, `anchor keys sync` or manual `declare_id!`, set `MINDIT_ANCHOR_*`), then make the Anchor account the primary registry and keep the hash-linked log as a cache; add Anchor TS tests (`anchor test`) alongside `scripts/anchor-e2e.ts`.
 2. make the trained adapter servable: run inference with base + LoRA adapter (Python runner or vLLM/llama.cpp adapter), add a model picker entry / `modelKey` for registered versions so chat requests pay the creator share.
 3. P1 polish: larger Solana dataset + real held-out eval suite (perplexity + task accuracy), QLoRA via bitsandbytes on CUDA, HF export live test with a token, gated model import.
 4. P2: x402-compatible 402 flow for agent inference payments (USDC), IPFS/S3 live smoke tests (Kubo + MinIO), export/import bundle for vault + registry.
