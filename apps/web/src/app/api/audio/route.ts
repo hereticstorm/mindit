@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { microsToUsd, usdToMicros } from "@mindit/ledger";
 import { AudioProviderError, MAX_AUDIO_CHARS } from "@mindit/audio-providers";
 import { z } from "zod";
+import { recordInferenceUsage } from "@/lib/accounting";
 import { getAudioProvider, isDemoAudioProvider } from "@/lib/audio-provider";
 import { moderateInput } from "@/lib/moderation";
 import { estimateAudioCost } from "@/lib/pricing";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { getNetwork } from "@/lib/network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +16,7 @@ export const maxDuration = 60;
 const bodySchema = z.object({
   text: z.string().trim().min(1).max(MAX_AUDIO_CHARS),
   voice: z.string().trim().min(1).max(64).optional(),
+  userId: z.string().min(1).max(64).optional(),
 });
 
 export async function POST(request: Request) {
@@ -53,13 +57,27 @@ export async function POST(request: Request) {
       signal: request.signal,
     });
     const demo = isDemoAudioProvider(provider);
+    const providerCostMicros = estimateAudioCost(parsed.data.text.length);
+    let chargeMicros = 0;
+    const requestId = crypto.randomUUID();
+    if (!demo && providerCostMicros > 0) {
+      chargeMicros = recordInferenceUsage(getNetwork(), {
+        userId: parsed.data.userId,
+        kind: "audio",
+        provider: provider.id,
+        providerCostMicros: usdToMicros(providerCostMicros),
+        requestId,
+      }).chargedMicros;
+    }
     return NextResponse.json({
       provider: result.provider,
       demo,
       voice: result.voice,
       mimeType: result.mimeType,
       audio: `data:${result.mimeType};base64,${result.audioBase64}`,
-      costUsd: demo ? 0 : estimateAudioCost(parsed.data.text.length),
+      costUsd: microsToUsd(chargeMicros),
+      providerCostUsd: providerCostMicros,
+      requestId,
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") {

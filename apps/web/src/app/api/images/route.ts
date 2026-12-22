@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { microsToUsd, usdToMicros } from "@mindit/ledger";
 import { ASPECT_RATIOS, ImageProviderError } from "@mindit/image-providers";
 import { z } from "zod";
+import { recordInferenceUsage } from "@/lib/accounting";
 import { getImageProvider, isDemoImageProvider } from "@/lib/image-provider";
 import { moderateInput } from "@/lib/moderation";
 import { estimateImageCost } from "@/lib/pricing";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { getNetwork } from "@/lib/network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +16,7 @@ export const maxDuration = 120;
 const bodySchema = z.object({
   prompt: z.string().trim().min(2).max(1200),
   aspectRatio: z.enum(ASPECT_RATIOS as [string, ...string[]]).optional(),
+  userId: z.string().min(1).max(64).optional(),
 });
 
 export async function POST(request: Request) {
@@ -52,11 +56,27 @@ export async function POST(request: Request) {
       aspectRatio: (parsed.data.aspectRatio ?? "1:1") as never,
       signal: request.signal,
     });
+    const demo = isDemoImageProvider(provider);
+    const providerCostMicros = estimateImageCost(result.images.length);
+    let chargeMicros = 0;
+    let requestId: string | undefined;
+    if (!demo && providerCostMicros > 0) {
+      requestId = crypto.randomUUID();
+      chargeMicros = recordInferenceUsage(getNetwork(), {
+        userId: parsed.data.userId,
+        kind: "image",
+        provider: provider.id,
+        providerCostMicros: usdToMicros(providerCostMicros),
+        requestId,
+      }).chargedMicros;
+    }
     return NextResponse.json({
       provider: result.provider,
-      demo: isDemoImageProvider(provider),
+      demo,
       images: result.images,
-      costUsd: isDemoImageProvider(provider) ? 0 : estimateImageCost(result.images.length),
+      costUsd: microsToUsd(chargeMicros),
+      providerCostUsd: providerCostMicros,
+      requestId,
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") {

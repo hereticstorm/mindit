@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { microsToUsd, usdToMicros } from "@mindit/ledger";
+import { recordInferenceUsage } from "@/lib/accounting";
 import { moderateInput } from "@/lib/moderation";
 import { estimateCost } from "@/lib/pricing";
 import { buildRegistry, defaultProviderId } from "@/lib/providers";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { getNetwork } from "@/lib/network";
 import { searchWeb } from "@/lib/research";
 
 export const runtime = "nodejs";
@@ -16,6 +19,8 @@ const bodySchema = z.object({
   query: z.string().trim().min(2).max(Math.min(2000, MAX_QUERY_CHARS)),
   providerId: z.string().min(1).max(64).optional(),
   model: z.string().min(1).max(128).optional(),
+  userId: z.string().min(1).max(64).optional(),
+  modelKey: z.string().min(1).max(128).optional(),
 });
 
 export async function POST(request: Request) {
@@ -60,6 +65,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: hint }, { status: 400 });
   }
   const provider = registry.get(providerId);
+  const requestId = crypto.randomUUID();
 
   const abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort(), { once: true });
@@ -117,10 +123,26 @@ export async function POST(request: Request) {
           if (chunk.type === "text") {
             send("token", { text: chunk.text });
           } else if (chunk.type === "done") {
+            const providerCostMicros = provider.id === "ollama" ? 0 : usdToMicros(estimateCost(chunk.usage));
+            let chargedMicros = 0;
+            if (providerCostMicros > 0) {
+              const usage = recordInferenceUsage(getNetwork(), {
+                userId: parsed.data.userId,
+                kind: "research",
+                provider: provider.id,
+                providerCostMicros,
+                requestId,
+                modelKey: parsed.data.modelKey,
+                tokens: chunk.usage,
+              });
+              chargedMicros = usage.chargedMicros;
+            }
             send("done", {
               usage: chunk.usage,
               finishReason: chunk.finishReason,
-              costUsd: provider.id === "ollama" ? 0 : estimateCost(chunk.usage),
+              costUsd: microsToUsd(chargedMicros),
+              providerCostUsd: microsToUsd(providerCostMicros),
+              requestId,
             });
           }
         }

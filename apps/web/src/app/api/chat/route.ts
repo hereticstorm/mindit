@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { microsToUsd, usdToMicros } from "@mindit/ledger";
+import { recordInferenceUsage } from "@/lib/accounting";
 import { moderateInput } from "@/lib/moderation";
 import { estimateCost } from "@/lib/pricing";
 import { buildRegistry, defaultProviderId } from "@/lib/providers";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { getNetwork } from "@/lib/network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +26,10 @@ const bodySchema = z.object({
     .max(60),
   providerId: z.string().min(1).max(64).optional(),
   model: z.string().min(1).max(128).optional(),
+  /** anonymous browser id used to book usage in the ledger */
+  userId: z.string().min(1).max(64).optional(),
+  /** optional registered model version key (for creator revenue share) */
+  modelKey: z.string().min(1).max(128).optional(),
 });
 
 const SYSTEM_PROMPT =
@@ -79,6 +86,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: hint }, { status: 400 });
   }
   const provider = registry.get(providerId);
+  const requestId = crypto.randomUUID();
 
   const abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort(), { once: true });
@@ -102,10 +110,30 @@ export async function POST(request: Request) {
           if (chunk.type === "text") {
             send("token", { text: chunk.text });
           } else if (chunk.type === "done") {
+            // real inference accounting: book provider cost + user charge (idempotent per request)
+            const providerCostMicros = provider.id === "ollama" ? 0 : usdToMicros(estimateCost(chunk.usage));
+            let chargedMicros = 0;
+            let ledgerReason: string | undefined;
+            if (providerCostMicros > 0) {
+              const usage = recordInferenceUsage(getNetwork(), {
+                userId: parsed.data.userId,
+                kind: "chat",
+                provider: provider.id,
+                providerCostMicros,
+                requestId,
+                modelKey: parsed.data.modelKey,
+                tokens: chunk.usage,
+              });
+              chargedMicros = usage.chargedMicros;
+              ledgerReason = usage.reason;
+            }
             send("done", {
               usage: chunk.usage,
               finishReason: chunk.finishReason,
-              costUsd: provider.id === "ollama" ? 0 : estimateCost(chunk.usage),
+              costUsd: microsToUsd(chargedMicros),
+              providerCostUsd: microsToUsd(providerCostMicros),
+              requestId,
+              ...(ledgerReason ? { accounting: ledgerReason } : {}),
             });
           }
         }
