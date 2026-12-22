@@ -34,3 +34,8 @@ target/
 
 # local mindit data (vault, network registry, ledger)
 .mindit/
+
+# local ML tooling
+.venv/
+.lora-cache/
+.models/

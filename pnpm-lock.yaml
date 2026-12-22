@@ -29,6 +29,9 @@ importers:
       '@mindit/image-providers':
         specifier: workspace:*
         version: link:../../packages/image-providers
+      '@mindit/ledger':
+        specifier: workspace:*
+        version: link:../../packages/ledger
       '@mindit/llm-providers':
         specifier: workspace:*
         version: link:../../packages/llm-providers
@@ -93,6 +96,9 @@ importers:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.8)
 
   packages/audio-providers:
     devDependencies:

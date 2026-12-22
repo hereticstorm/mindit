@@ -15,7 +15,8 @@
     "typecheck": "turbo typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "demo": "tsx scripts/demo.ts --fresh"
+    "demo": "tsx scripts/demo.ts --fresh",
+    "demo:lora": "tsx scripts/demo-lora.ts --data-dir=.mindit-lora"
   },
   "devDependencies": {
     "prettier": "^3.4.2",
