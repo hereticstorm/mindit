@@ -61,7 +61,13 @@ that imports `HuggingFaceTB/SmolLM2-135M-Instruct` (commit sha + file hashes com
 
 **inference accounting:** provider-backed requests in `/api/chat`, `/api/research`, `/api/images`, `/api/audio` book provider cost + a markup charge (+ optional 20% creator share for registered `modelKey`s) into the simulated ledger; a new browser id gets one simulated $1 trial credit. the chat "cost so far" counter shows the charge.
 
-then open [http://localhost:3000/network](http://localhost:3000/network). full write-up: [docs/network.md](docs/network.md).
+**serve your adapter:** after training, start a local OpenAI-compatible LoRA server (`python/lora_server.py`) from `/network` → lineage → *serve for chat* (or the Rookery inspector). it appears in the `/chat` model picker as **LoRA (local)** with its `modelKey`; usage is attributed to the model and pays the creator share.
+
+**sandbox agents & activity:** persistent agents (distinct from model versions) have bounded budgets ($0.01–$5 simulated), run local sandbox tasks (inference / maintenance / contribution), go dormant when exhausted and can be reactivated. every registration, training run, inference, contribution and agent task is appended to a hash-linked activity log.
+
+**rookery (`/world`):** a cinematic 3D archipelago of the real network, built on Fieldwork's Grove terrain/vegetation/Three.js modules (vendored, MIT): model families are islands, model versions and agents are settlements, lineage and live/simulated activity are visible arcs. orbit/zoom/pan, click to inspect, search + fly-to, overlays, day/night, quality presets, ambient sound toggle, and a deterministic 22 s cinematic mode with 16:9 / 9:16 WebM recording. see [docs/rookery.md](docs/rookery.md).
+
+then open [http://localhost:3000/network](http://localhost:3000/network) or [http://localhost:3000/world](http://localhost:3000/world). write-ups: [docs/network.md](docs/network.md) · [docs/rookery.md](docs/rookery.md).
 
 ## quick start
 
@@ -225,6 +231,7 @@ everything lives in [`.env.example`](.env.example), commented. app-owned variabl
 
 - [x] **phase 1** - monorepo, docker, chat ui, provider interface (ollama / deepseek / openai-compatible), streaming
 - [x] **modes** - image, audio and research modes with animated ui, offline demo backends, local conversation history
+- [x] **rookery + real lora serving + sandbox agents** - `/world` 3D archipelago built on vendored Fieldwork modules, local LoRA inference server wired into the model picker with `modelKey` attribution, persistent sandbox agents with budgets/tasks, hash-linked activity log. see [docs/rookery.md](docs/rookery.md)
 - [x] **living model network (local)** - vault, genome registry + lineage, dataset studio, real tiny-LM experiment runner, contribution lifecycle, local chain mirror, simulated ledger + `/network` lab. see [docs/network.md](docs/network.md)
 - [x] **p0/p1 slice** - real inference accounting (provider cost + markup + creator share), real local LoRA training on `HuggingFaceTB/SmolLM2-135M-Instruct`, Hugging Face model import (real) + adapter export (token-gated). Anchor `mindit_models` now **compiles and runs on a local Solana validator** (222 KB `.so`, registry + base/child model accounts + verification attestations, checked by `pnpm anchor:e2e`); the app mirrors model versions on-chain when `MINDIT_ANCHOR_*` env is set. Devnet deploy, Anchor as primary log, QLoRA, x402 and contributor weighting remain open
 - [ ] **phase 2** - privy login, embedded wallet, SIWS, trial credits, abuse limits
