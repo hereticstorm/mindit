@@ -225,7 +225,8 @@ everything lives in [`.env.example`](.env.example), commented. app-owned variabl
 
 - [x] **phase 1** - monorepo, docker, chat ui, provider interface (ollama / deepseek / openai-compatible), streaming
 - [x] **modes** - image, audio and research modes with animated ui, offline demo backends, local conversation history
-- [x] **living model network (local)** - vault, genome registry + lineage, dataset studio, real tiny-LM experiment runner, contribution lifecycle, local chain mirror, simulated ledger + `/network` lab. Anchor `mindit_models` source written (not yet compiled). see [docs/network.md](docs/network.md)
+- [x] **living model network (local)** - vault, genome registry + lineage, dataset studio, real tiny-LM experiment runner, contribution lifecycle, local chain mirror, simulated ledger + `/network` lab. see [docs/network.md](docs/network.md)
+- [x] **p0/p1 slice** - real inference accounting (provider cost + markup + creator share), real local LoRA training on `HuggingFaceTB/SmolLM2-135M-Instruct`, Hugging Face model import (real) + adapter export (token-gated). Anchor `mindit_models` still uncompiled (SBF build blocked: no rustup / disk); devnet deploy + Anchor client, QLoRA, x402 and contributor weighting remain open
 - [ ] **phase 2** - privy login, embedded wallet, SIWS, trial credits, abuse limits
 - [ ] **phase 3** - anchor credit program, top-ups, ledger, batched settlement, devnet faucet
 - [ ] **phase 4** - image storage in s3, compressed NFT mint
