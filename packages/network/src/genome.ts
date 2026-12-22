@@ -54,6 +54,16 @@ export interface ModelVersion {
   description?: string;
   /** true when the version came from the explicitly simulated runner */
   simulatedTraining?: boolean;
+  /** set when the model reference was imported from a model hub */
+  hub?: {
+    provider: "huggingface";
+    repoId: string;
+    commitSha: string;
+    files: number;
+    filesRoot: string;
+    url: string;
+    license?: string;
+  };
 }
 
 export interface RegisterModelInput {
@@ -79,6 +89,7 @@ export interface RegisterModelInput {
   endpoint?: string;
   description?: string;
   simulatedTraining?: boolean;
+  hub?: ModelVersion["hub"];
 }
 
 export interface ModelVerification {
@@ -175,6 +186,7 @@ export class ModelRegistry {
       endpoint: input.endpoint,
       description: input.description,
       simulatedTraining: input.simulatedTraining,
+      hub: input.hub,
     };
 
     this.data.models.push(model);
