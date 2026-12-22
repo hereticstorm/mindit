@@ -184,6 +184,16 @@ export function NetworkLab() {
                 }
               />
               <Stat label="ledger" value={`${stats.ledgerTransactions} tx · simulated`} />
+              <Stat
+                label="real lora"
+                value={
+                  snapshot?.capabilities?.loraRunner ? (
+                    <span className="text-mint/85">runner ready</span>
+                  ) : (
+                    "simulated fallback"
+                  )
+                }
+              />
             </div>
           )}
         </div>

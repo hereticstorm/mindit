@@ -23,6 +23,18 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
+function browserUserId(): string {
+  try {
+    const existing = localStorage.getItem("mindit.userId");
+    if (existing) return existing;
+    const id = `anon-${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
+    localStorage.setItem("mindit.userId", id);
+    return id;
+  } catch {
+    return "anon";
+  }
+}
+
 function isAbort(cause: unknown): boolean {
   return cause instanceof Error && cause.name === "AbortError";
 }
@@ -56,6 +68,7 @@ export function Workspace() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef(true);
   const requestedModeRef = useRef<Mode | null>(null);
+  const userIdRef = useRef("anon");
 
   // capabilities
   useEffect(() => {
@@ -88,6 +101,7 @@ export function Workspace() {
   // sidebar default: open on wide screens, closed on narrow.
   // also supports /chat?mode=image|audio|research deep links.
   useEffect(() => {
+    userIdRef.current = browserUserId();
     if (window.innerWidth < 1024) setSidebarOpen(false);
     const requested = new URLSearchParams(window.location.search).get("mode");
     if (requested === "chat" || requested === "image" || requested === "audio" || requested === "research") {
@@ -294,7 +308,7 @@ export function Workspace() {
           const response = await fetch("/api/chat", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ messages: apiMessages, providerId, model: modelId }),
+            body: JSON.stringify({ messages: apiMessages, providerId, model: modelId, userId: userIdRef.current }),
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(await readError(response));
@@ -331,7 +345,7 @@ export function Workspace() {
           const response = await fetch("/api/research", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ query: text, providerId, model: modelId }),
+            body: JSON.stringify({ query: text, providerId, model: modelId, userId: userIdRef.current }),
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(await readError(response));
@@ -378,7 +392,7 @@ export function Workspace() {
         const response = await fetch("/api/images", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt: text, aspectRatio }),
+          body: JSON.stringify({ prompt: text, aspectRatio, userId: userIdRef.current }),
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(await readError(response));
@@ -402,7 +416,7 @@ export function Workspace() {
         const response = await fetch("/api/audio", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text, voice: voice || undefined }),
+          body: JSON.stringify({ text, voice: voice || undefined, userId: userIdRef.current }),
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(await readError(response));

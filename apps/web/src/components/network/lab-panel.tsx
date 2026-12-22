@@ -45,6 +45,7 @@ export function LabPanel({
   const [maxBudgetUsd, setMaxBudgetUsd] = useState("0.01");
   const [seed, setSeed] = useState("7");
   const [notice, setNotice] = useState<string | null>(null);
+  const realLora = snapshot.capabilities?.loraRunner ?? false;
 
   useEffect(() => {
     if (!baseModelKey && models[0]) {
@@ -54,6 +55,7 @@ export function LabPanel({
         models.find((model) => model.kind === "base") ??
         models[0];
       setBaseModelKey(tiny.key);
+      if (tiny.architecture.type !== "tiny-lm" && method === "tiny-lm") setMethod("lora");
     }
   }, [models, baseModelKey]);
 
@@ -128,7 +130,17 @@ export function LabPanel({
             </Field>
 
             <Field label="base model">
-              <select value={baseModelKey} onChange={(event) => setBaseModelKey(event.target.value)} className={inputClass}>
+              <select
+                value={baseModelKey}
+                onChange={(event) => {
+                  const nextKey = event.target.value;
+                  setBaseModelKey(nextKey);
+                  const next = models.find((model) => model.key === nextKey);
+                  if (next && next.architecture.type !== "tiny-lm" && method === "tiny-lm") setMethod("lora");
+                  if (next && next.architecture.type === "tiny-lm" && method === "lora") setMethod("tiny-lm");
+                }}
+                className={inputClass}
+              >
                 {models.length === 0 && <option value="">no models registered</option>}
                 {models.map((model) => (
                   <option key={model.key} value={model.key} className="bg-[#0e0e12]">
@@ -200,12 +212,22 @@ export function LabPanel({
             </div>
 
             {method !== "tiny-lm" && (
-              <p className="flex items-start gap-1.5 rounded-lg border border-amber-300/15 bg-amber-300/[0.04] px-2.5 py-2 text-[10.5px] leading-4 text-amber-200/75">
-                <Info className="mt-0.5 size-3 shrink-0" />
-                {method === "simulated"
-                  ? "simulated method: produces clearly labeled placeholder metrics. no gradients are computed."
-                  : `${method} is an offline demonstration runner here: it writes a simulated adapter artifact and simulated metrics, always marked simulated. a real GPU runner plugs into the same manifest contract.`}
-              </p>
+              method === "lora" && realLora ? (
+                <p className="flex items-start gap-1.5 rounded-lg border border-mint/20 bg-mint/[0.04] px-2.5 py-2 text-[10.5px] leading-4 text-mint/85">
+                  <Info className="mt-0.5 size-3 shrink-0" />
+                  real LoRA: PyTorch + PEFT fine-tune of the base model on this machine (~10–60 s, needs the local
+                  python runner — it is installed). held-out loss is measured before and after.
+                </p>
+              ) : (
+                <p className="flex items-start gap-1.5 rounded-lg border border-amber-300/15 bg-amber-300/[0.04] px-2.5 py-2 text-[10.5px] leading-4 text-amber-200/75">
+                  <Info className="mt-0.5 size-3 shrink-0" />
+                  {method === "simulated"
+                    ? "simulated method: produces clearly labeled placeholder metrics. no gradients are computed."
+                    : method === "lora"
+                      ? "real LoRA runner not installed (see python/requirements.txt + .venv). this run falls back to the clearly labeled simulated runner: placeholder adapter, simulated metrics."
+                      : "qlora is an offline demonstration runner here (4-bit needs CUDA/bitsandbytes): simulated adapter and simulated metrics, always marked simulated."}
+                </p>
+              )
             )}
 
             {method === "tiny-lm" && !tinyCompatible && (
@@ -221,7 +243,7 @@ export function LabPanel({
               className="mt-1 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] text-[12px] font-medium text-white shadow-[0_8px_30px_-8px_rgba(124,92,255,0.7)] transition hover:brightness-110 disabled:opacity-40"
             >
               <CirclePlay className="size-3.5" />
-              {busy === "experiment" ? "running…" : method === "tiny-lm" ? "create spec & train locally" : "create spec & run demo"}
+              {busy === "experiment" ? "running…" : method === "tiny-lm" ? "create spec & train locally" : method === "lora" && realLora ? "create spec & train LoRA locally" : "create spec & run demo"}
             </button>
           </form>
 
@@ -239,8 +261,14 @@ export function LabPanel({
             neural net (≈3k parameters) trained with SGD on this machine. it is a demo model, not an LLM.
           </p>
           <p className="mt-1.5">
-            <span className="text-amber-200/80">lora · qlora · simulated</span> are offline
-            demonstration runners. nothing there claims to have trained a real model.
+            <span className={realLora ? "text-mint/90" : "text-amber-200/80"}>lora</span>{" "}
+            {realLora
+              ? "is a real local PEFT run (PyTorch) when the python runner is installed — it is available here."
+              : "falls back to a labeled simulated run until the python runner is installed (python/requirements.txt)."}
+          </p>
+          <p className="mt-1.5">
+            <span className="text-amber-200/80">qlora · simulated</span> are offline demonstration runners.
+            nothing there claims to have trained a real model.
           </p>
         </div>
       </div>

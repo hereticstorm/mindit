@@ -98,6 +98,7 @@ export function LineagePanel({
   const models = snapshot.models;
   const [selectedKey, setSelectedKey] = useState<string | null>(models[0]?.key ?? null);
   const selected = models.find((model) => model.key === selectedKey) ?? models[0] ?? null;
+  const [repoId, setRepoId] = useState("");
 
   const layout = useMemo(() => computeLayout(models), [models]);
 
@@ -137,6 +138,36 @@ export function LineagePanel({
           ))}
         </div>
       </div>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!repoId.trim()) return;
+          void act("/api/network/hub", { action: "import", repoId: repoId.trim() })
+            .then(() => setRepoId(""))
+            .catch(() => undefined);
+        }}
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.015] px-4 py-3"
+      >
+        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground/45">import from hugging face</span>
+        <input
+          value={repoId}
+          onChange={(event) => setRepoId(event.target.value)}
+          placeholder="HuggingFaceTB/SmolLM2-135M-Instruct"
+          aria-label="hugging face repo id"
+          className="h-8 min-w-[220px] flex-1 rounded-lg border border-white/[0.08] bg-black/30 px-2.5 font-mono text-[11.5px] outline-none placeholder:text-muted-foreground/35 focus:border-brand/40"
+        />
+        <button
+          type="submit"
+          disabled={busy !== null || repoId.trim().length < 3}
+          className="h-8 rounded-full border border-white/[0.1] bg-white/[0.03] px-3.5 text-[11px] text-foreground/85 transition-colors hover:border-brand/30 hover:bg-brand/10 disabled:opacity-40"
+        >
+          {busy === "import" ? "importing…" : "import model reference"}
+        </button>
+        <span className="w-full font-mono text-[9.5px] text-muted-foreground/40 sm:w-auto">
+          commit sha + file hashes only · weights stay on the hub
+        </span>
+      </form>
 
       <div className="overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0a0a0d]/70">
         <div className="relative" style={{ width: layout.width, height: layout.height, minWidth: "100%" }}>
@@ -355,6 +386,21 @@ export function LineagePanel({
               <Commitment label="dataset manifest" value={selected.datasetCid} mono />
               <Commitment label="evaluation report" value={selected.evalCid} mono />
             </div>
+            {selected.hub && (
+              <div className="mt-3 rounded-xl border border-sky-300/15 bg-sky-300/[0.03] px-3 py-2.5">
+                <a
+                  href={selected.hub.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11.5px] text-sky-200/90 underline-offset-2 hover:underline"
+                >
+                  huggingface.co/{selected.hub.repoId}
+                </a>
+                <p className="mt-1 font-mono text-[9.5px] text-muted-foreground/50">
+                  commit {selected.hub.commitSha.slice(0, 12)} · {selected.hub.files} files · filesRoot {selected.hub.filesRoot.slice(0, 16)}…
+                </p>
+              </div>
+            )}
             <p className="mt-4 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground/45">
               artifacts · {selected.artifactCids.length}
             </p>
