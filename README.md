@@ -38,7 +38,9 @@ beside `/chat` there is `/network` — a local, offline, inspectable pipeline fo
 - **intelligence vault** — content-addressed artifacts: streaming sha-256, chunk manifests, dedupe, quota, integrity verification, gc, export, optional IPFS / S3 publishers
 - **model genome** — versioned model families with parent → child lineage, commitments and verification status
 - **dataset studio** — import text / markdown / json / jsonl, dedupe, edit, freeze versioned manifests, export training-ready jsonl, compare versions
-- **model lab** — reproducible experiment specs. `tiny-lm` is a **genuine** local training run (a tiny ≈3k-parameter neural model, not an LLM); `lora` / `qlora` / `simulated` are explicitly labeled offline demonstrations
+- **model lab** — reproducible experiment specs. `tiny-lm` is a **genuine** local training run of a tiny ≈3k-parameter neural model; `lora` is **real** PyTorch+PEFT LoRA on an open-weight model when the local Python runner is installed (see `pnpm demo:lora`); `qlora` / `simulated` and lora-without-runner are explicitly labeled offline demonstrations
+- **hugging face** — import any public model reference (commit sha + file hashes committed in the vault; weights stay on the Hub) and export adapters back to the Hub with `HF_TOKEN`
+- **inference accounting** — chat/research/image/audio requests with provider usage book provider cost + markup (+ creator share for registered models) into the idempotent ledger; one simulated $1 trial credit per browser id
 - **contribution network** — `submitted → validated → reviewed → accepted/rejected` with privacy, poisoning, repetition and duplicate checks; acceptance cuts a new dataset version and books a **simulated** reward
 - **verification layer** — compact hash commitments in a local chain mirror + an Anchor program source (`programs/models`). weights are never on-chain; a hash proves a commitment to bytes, not honest training
 - **simulated accounting** — idempotent double-entry ledger with creator shares, keeper limits and deterministic settlement batches. no token, no mainnet, no real funds
@@ -46,6 +48,18 @@ beside `/chat` there is `/network` — a local, offline, inspectable pipeline fo
 ```bash
 pnpm demo     # the whole 12-step journey in ~1s: collection → import → manifest → base model → real tiny training → registered & verified version → lineage → contribution → simulated settlement
 ```
+
+**one real open-weight model, end to end:**
+
+```bash
+uv venv .venv --python 3.13
+uv pip install --python .venv/bin/python -r python/requirements.txt   # torch, transformers, peft, accelerate
+pnpm demo:lora   # HF import → dataset → real LoRA (PyTorch+PEFT) → registered & verified adapter → lineage → simulated usage
+```
+
+that imports `HuggingFaceTB/SmolLM2-135M-Instruct` (commit sha + file hashes committed, weights stay on the Hub), trains a real LoRA adapter (460,800 params, held-out loss 6.368 → 5.9735 on a tiny solana eval split, adapter 1.86 MB) and verifies every artifact. `qlora` and runs without the python runner stay explicitly simulated.
+
+**inference accounting:** provider-backed requests in `/api/chat`, `/api/research`, `/api/images`, `/api/audio` book provider cost + a markup charge (+ optional 20% creator share for registered `modelKey`s) into the simulated ledger; a new browser id gets one simulated $1 trial credit. the chat "cost so far" counter shows the charge.
 
 then open [http://localhost:3000/network](http://localhost:3000/network). full write-up: [docs/network.md](docs/network.md).
 
