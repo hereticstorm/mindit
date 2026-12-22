@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Vault } from "@mindit/vault";
 import { usdToMicros } from "@mindit/ledger";
 import type { DatasetRecord, DatasetStudio } from "./datasets";
 import type { EvalMetrics, ModelRegistry, ModelVersion } from "./genome";
+import { detectLoraRunner, runLoraJob, type LoraRunnerConfig } from "./lora-runner";
 import { newId, readJsonFile, writeJsonFile } from "./store";
 import { DEFAULT_TINY_CONFIG, runTinyTraining } from "./trainer";
 
@@ -84,15 +87,26 @@ function mulberry32(seed: number) {
  */
 export class ExperimentLab {
   private data: ExperimentsFile;
+  private readonly loraRunner: LoraRunnerConfig | null;
 
   constructor(
     private readonly filePath: string,
     private readonly vault: Vault,
     private readonly registry: ModelRegistry,
     private readonly datasets: DatasetStudio,
-    private readonly options: { onLedgerCost?: (input: { runId: string; costMicros: number; provider: string }) => void } = {},
+    private readonly options: {
+      onLedgerCost?: (input: { runId: string; costMicros: number; provider: string }) => void;
+      /** undefined = auto-detect the local Python runner; null = disabled */
+      loraRunner?: LoraRunnerConfig | null;
+    } = {},
   ) {
     this.data = readJsonFile<ExperimentsFile>(filePath, { version: 1, specs: [], runs: [] });
+    this.loraRunner = options.loraRunner === undefined ? detectLoraRunner() : options.loraRunner;
+  }
+
+  /** true when a real Python/PEFT LoRA runner is configured and importable. */
+  hasRealLoraRunner(): boolean {
+    return this.loraRunner !== null;
   }
 
   private save(): void {
@@ -179,11 +193,12 @@ export class ExperimentLab {
     const collection = this.datasets.get(spec.collectionId);
     const version = this.datasets.getVersion(spec.collectionId, spec.datasetVersionId);
 
+    const realLora = spec.method === "lora" && this.loraRunner !== null;
     const run: ExperimentRun = {
       id: newId("run"),
       specId,
       status: "running",
-      simulated: spec.method !== "tiny-lm",
+      simulated: spec.method !== "tiny-lm" && !realLora,
       startedAt: new Date().toISOString(),
       logs: [],
       progress: 0,
@@ -331,8 +346,196 @@ export class ExperimentLab {
           description: `tiny local demo model fine-tuned on ${collection.name} v${version.number}`,
           simulatedTraining: false,
         };
+      } else if (spec.method === "lora" && this.loraRunner) {
+        // REAL local LoRA fine-tuning of an open-weight causal LM (Python + PyTorch + PEFT).
+        const estimatedCost = 1000;
+        if (estimatedCost > spec.maxBudgetMicros) {
+          throw new Error(`estimated cost ${estimatedCost} micros exceeds maxBudgetMicros ${spec.maxBudgetMicros}`);
+        }
+        const baseRef = (base.baseModel ?? base.id).split("@")[0]!;
+        const loraDefaults: Record<string, unknown> = {
+          rank: 8,
+          alpha: 16,
+          learningRate: 0.0005,
+          epochs: 3,
+          maxLength: 96,
+          maxSteps: 42,
+          dropout: 0.05,
+          targetModules: ["q_proj", "v_proj"],
+        };
+        const loraHyper: Record<string, unknown> = { ...loraDefaults };
+        for (const [key, value] of Object.entries(spec.hyperparameters)) {
+          if (value !== undefined) loraHyper[key] = value;
+        }
+
+        const runsRoot = join(dirname(this.filePath), "runs", run.id);
+        log(`running REAL local LoRA: base=${baseRef} · train=${train.length} eval=${evalRecords.length} · engine=${this.loraRunner.pythonPath}`);
+        const result = await runLoraJob(
+          {
+            baseModel: baseRef,
+            trainTexts: train.map((record) => record.content),
+            evalTexts: evalRecords.map((record) => record.content),
+            outputDir: join(runsRoot, "out"),
+            seed: spec.seed,
+            hyperparameters: loraHyper,
+          },
+          this.loraRunner,
+          (line) => {
+            log(line);
+            const match = /step (\d+)\/(\d+)/.exec(line);
+            if (match) {
+              const maxSteps = Math.max(1, Number(match[2]));
+              run.progress = Math.min(88, Math.max(run.progress, Math.round((Number(match[1]) / maxSteps) * 88)));
+            }
+          },
+        );
+
+        const adapterDir = join(runsRoot, "out", "adapter");
+        const adapterFile = join(adapterDir, "adapter_model.safetensors");
+        if (!existsSync(adapterFile)) throw new Error("lora runner finished without adapter_model.safetensors");
+
+        const adapterStored = await this.vault.putFile(adapterFile, {
+          name: `${spec.id}.lora.adapter.safetensors`,
+          mime: "application/octet-stream",
+          tags: ["adapter", "lora", "safetensors"],
+          source: "experiment-runner",
+        });
+        const configStored = await this.vault.putFile(join(adapterDir, "adapter_config.json"), {
+          name: `${spec.id}.lora.adapter_config.json`,
+          mime: "application/json",
+          tags: ["adapter", "lora", "config"],
+          source: "experiment-runner",
+        });
+        log(`adapter stored · ${adapterStored.cid.slice(0, 28)}… · ${adapterStored.size} bytes · ${result.trainableParameters} trainable / ${result.totalParameters} total params`);
+
+        const evalReport = {
+          format: "mindit-eval-report@1",
+          evaluator: "lora-eval@1",
+          simulated: false,
+          method: "lora",
+          engine: result.engine,
+          versions: result.versions,
+          device: result.device,
+          baseModelKey: spec.baseModelKey,
+          baseModel: baseRef,
+          datasetCid: version.manifestCid,
+          datasetVersionId: version.id,
+          metrics: {
+            before: result.metrics.before,
+            after: result.metrics.after,
+            improved: result.metrics.improved,
+          },
+          history: result.history,
+          hyperparameters: result.hyperparameters,
+          steps: result.steps,
+          trainableParameters: result.trainableParameters,
+          totalParameters: result.totalParameters,
+          seed: result.seed,
+          durationMs: result.durationMs,
+          createdAt: new Date().toISOString(),
+        };
+        const evalStored = await this.vault.putJson(evalReport, {
+          name: `${spec.id}.eval.json`,
+          tags: ["eval-report", "lora"],
+          source: "experiment-runner",
+        });
+        const manifest = {
+          format: "mindit-experiment-manifest@1",
+          simulated: false,
+          method: "lora",
+          spec,
+          runId: run.id,
+          datasetVersionId: version.id,
+          datasetManifestCid: version.manifestCid,
+          adapterCid: adapterStored.cid,
+          adapterConfigCid: configStored.cid,
+          evalCid: evalStored.cid,
+          engine: result.engine,
+          versions: result.versions,
+          seed: result.seed,
+          createdAt: new Date().toISOString(),
+        };
+        const manifestStored = await this.vault.putJson(manifest, {
+          name: `${spec.id}.manifest.json`,
+          tags: ["experiment-manifest", "lora"],
+          source: "experiment-runner",
+        });
+
+        run.simulated = false;
+        run.costMicros = estimatedCost;
+        run.adapterCid = adapterStored.cid;
+        run.evalCid = evalStored.cid;
+        run.manifestCid = manifestStored.cid;
+        run.artifactCids = [adapterStored.cid, configStored.cid, evalStored.cid, manifestStored.cid];
+        run.metrics = {
+          before: result.metrics.before,
+          after: result.metrics.after,
+          improved: result.metrics.improved,
+          simulated: false,
+        };
+        run.progress = 95;
+        log(`eval before: loss ${result.metrics.before.loss} ppl ${result.metrics.before.perplexity} acc ${result.metrics.before.accuracy}`);
+        log(`eval after:  loss ${result.metrics.after.loss} ppl ${result.metrics.after.perplexity} acc ${result.metrics.after.accuracy}`);
+        log(result.metrics.improved ? "evaluation shows lower held-out loss after LoRA training" : "evaluation does NOT show improvement; not claiming an improvement");
+
+        this.options.onLedgerCost?.({ runId: run.id, costMicros: run.costMicros, provider: "local-lora" });
+
+        const draftId = `${base.id}-lora`;
+        const draftVersion = this.nextDraftVersion(base.id, "lora");
+        run.modelDraft = {
+          key: `${draftId}@${draftVersion}`,
+          id: draftId,
+          version: draftVersion,
+          family: base.family,
+          name: `${base.name} · lora adapter`,
+          kind: "adapter",
+          parentKey: base.key,
+          baseModel: base.baseModel ?? base.id,
+          baseHash: base.baseHash,
+          adapterCid: adapterStored.cid,
+          datasetCid: version.manifestCid,
+          evalCid: evalStored.cid,
+          artifactCids: run.artifactCids,
+          architecture: {
+            type: base.architecture.type,
+            parameters: result.trainableParameters,
+            contextLength: base.architecture.contextLength,
+          },
+          quantization: base.quantization,
+          license: base.license,
+          contributors: [{ name: spec.createdBy, role: "trainer" }],
+          owner: spec.createdBy,
+          trainingConfig: {
+            method: "lora",
+            hyperparameters: result.hyperparameters,
+            seed: result.seed,
+            specId: spec.id,
+            runId: run.id,
+            datasetVersionId: version.id,
+            simulated: false,
+            engine: result.engine,
+            engineVersions: result.versions,
+            trainableParameters: result.trainableParameters,
+            totalParameters: result.totalParameters,
+            steps: result.steps,
+          },
+          evaluation: {
+            before: result.metrics.before,
+            after: result.metrics.after,
+            improved: result.metrics.improved,
+            simulated: false,
+            evaluator: "lora-eval@1",
+          },
+          publishedAt: new Date().toISOString(),
+          verification: { status: "unverified" },
+          description: `real LoRA adapter fine-tuned on ${collection.name} v${version.number} (${baseRef})`,
+          simulatedTraining: false,
+        };
       } else {
         // OFFLINE DEMONSTRATION RUNNER — clearly labeled, no gradients computed.
+        if (spec.method === "lora") {
+          log("lora runner not available (set up .venv with python/requirements.txt); falling back to the labeled simulated runner");
+        }
         const simulated = true;
         const rand = mulberry32(spec.seed + records.length);
         const samples = Math.max(1, evalRecords.length);
