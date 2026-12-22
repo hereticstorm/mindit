@@ -5,7 +5,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-models = "83YUsgG4BQXoLpTkWX4is1RgHPyhv6Wf9owqmktrPRbY"
+models = "wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2"
 
 [registry]
 url = "https://crates.io"

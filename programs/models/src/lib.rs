@@ -16,7 +16,7 @@
 
 use anchor_lang::prelude::*;
 
-declare_id!("83YUsgG4BQXoLpTkWX4is1RgHPyhv6Wf9owqmktrPRbY");
+declare_id!("wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2");
 
 pub const LAYOUT_VERSION: u8 = 1;
 pub const MAX_URI_LEN: usize = 200;
@@ -55,8 +55,8 @@ pub mod mindit_models {
         require!(args.metadata_uri.len() <= MAX_URI_LEN, ModelsError::UriTooLong);
         require!(args.license.len() <= MAX_LICENSE_LEN, ModelsError::LicenseTooLong);
         require!(args.endpoint.len() <= MAX_ENDPOINT_LEN, ModelsError::EndpointTooLong);
-        require_keys_neq!(args.model_id_hash, [0u8; 32], ModelsError::EmptyCommitment);
-        require_keys_neq!(args.version_hash, [0u8; 32], ModelsError::EmptyCommitment);
+        require!(args.model_id_hash != [0u8; 32], ModelsError::EmptyCommitment);
+        require!(args.version_hash != [0u8; 32], ModelsError::EmptyCommitment);
 
         let model = &mut ctx.accounts.model;
         model.layout_version = LAYOUT_VERSION;
