@@ -42,7 +42,7 @@ beside `/chat` there is `/network` — a local, offline, inspectable pipeline fo
 - **hugging face** — import any public model reference (commit sha + file hashes committed in the vault; weights stay on the Hub) and export adapters back to the Hub with `HF_TOKEN`
 - **inference accounting** — chat/research/image/audio requests with provider usage book provider cost + markup (+ creator share for registered models) into the idempotent ledger; one simulated $1 trial credit per browser id
 - **contribution network** — `submitted → validated → reviewed → accepted/rejected` with privacy, poisoning, repetition and duplicate checks; acceptance cuts a new dataset version and books a **simulated** reward
-- **verification layer** — compact hash commitments in a local chain mirror + an Anchor program source (`programs/models`). weights are never on-chain; a hash proves a commitment to bytes, not honest training
+- **verification layer** — compact hash commitments in a local chain mirror + an Anchor program (`programs/models`) that compiles and runs on a local Solana validator (`pnpm anchor:e2e` registers base + child accounts, checks parent lineage and artifact roots, and attests verification). weights are never on-chain; a hash proves a commitment to bytes, not honest training
 - **simulated accounting** — idempotent double-entry ledger with creator shares, keeper limits and deterministic settlement batches. no token, no mainnet, no real funds
 
 ```bash
@@ -226,7 +226,7 @@ everything lives in [`.env.example`](.env.example), commented. app-owned variabl
 - [x] **phase 1** - monorepo, docker, chat ui, provider interface (ollama / deepseek / openai-compatible), streaming
 - [x] **modes** - image, audio and research modes with animated ui, offline demo backends, local conversation history
 - [x] **living model network (local)** - vault, genome registry + lineage, dataset studio, real tiny-LM experiment runner, contribution lifecycle, local chain mirror, simulated ledger + `/network` lab. see [docs/network.md](docs/network.md)
-- [x] **p0/p1 slice** - real inference accounting (provider cost + markup + creator share), real local LoRA training on `HuggingFaceTB/SmolLM2-135M-Instruct`, Hugging Face model import (real) + adapter export (token-gated). Anchor `mindit_models` still uncompiled (SBF build blocked: no rustup / disk); devnet deploy + Anchor client, QLoRA, x402 and contributor weighting remain open
+- [x] **p0/p1 slice** - real inference accounting (provider cost + markup + creator share), real local LoRA training on `HuggingFaceTB/SmolLM2-135M-Instruct`, Hugging Face model import (real) + adapter export (token-gated). Anchor `mindit_models` now **compiles and runs on a local Solana validator** (222 KB `.so`, registry + base/child model accounts + verification attestations, checked by `pnpm anchor:e2e`); the app mirrors model versions on-chain when `MINDIT_ANCHOR_*` env is set. Devnet deploy, Anchor as primary log, QLoRA, x402 and contributor weighting remain open
 - [ ] **phase 2** - privy login, embedded wallet, SIWS, trial credits, abuse limits
 - [ ] **phase 3** - anchor credit program, top-ups, ledger, batched settlement, devnet faucet
 - [ ] **phase 4** - image storage in s3, compressed NFT mint
