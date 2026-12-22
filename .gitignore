@@ -39,3 +39,4 @@ target/
 .venv/
 .lora-cache/
 .models/
+.mindit-anchor/
