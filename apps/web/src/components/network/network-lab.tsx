@@ -194,6 +194,18 @@ export function NetworkLab() {
                   )
                 }
               />
+              <Stat
+                label="anchor"
+                value={
+                  snapshot?.anchor?.enabled ? (
+                    <span className="text-mint/85">
+                      on-chain · {snapshot.anchor.mirror.filter((item) => item.verified).length}/{stats.models} attested
+                    </span>
+                  ) : (
+                    "local mirror"
+                  )
+                }
+              />
             </div>
           )}
         </div>

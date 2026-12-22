@@ -101,6 +101,8 @@ export function LineagePanel({
   const [repoId, setRepoId] = useState("");
 
   const layout = useMemo(() => computeLayout(models), [models]);
+  const anchorOn = snapshot.anchor?.enabled ?? false;
+  const anchorRecord = selected ? snapshot.anchor?.mirror.find((item) => item.modelKey === selected.key) : undefined;
 
   const ancestorKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -379,6 +381,17 @@ export function LineagePanel({
             <div className="mt-3 space-y-2.5">
               <Commitment label="registry account" value={selected.commitment?.address} mono />
               <Commitment label="chain signature" value={selected.commitment?.signature} mono />
+              {anchorRecord && (
+                <>
+                  <Commitment label="on-chain account" value={anchorRecord.modelAddress} mono />
+                  <Commitment label="on-chain register tx" value={anchorRecord.registerSignature} mono />
+                  <Commitment
+                    label="on-chain attestation"
+                    value={anchorRecord.error ? `error: ${anchorRecord.error}` : anchorRecord.verifySignature}
+                    mono
+                  />
+                </>
+              )}
               <Commitment label="artifact root" value={selected.commitment?.artifactRoot} mono />
               <Commitment label="base model" value={selected.baseModel} />
               <Commitment label="base hash" value={selected.baseHash} mono />
@@ -400,6 +413,24 @@ export function LineagePanel({
                   commit {selected.hub.commitSha.slice(0, 12)} · {selected.hub.files} files · filesRoot {selected.hub.filesRoot.slice(0, 16)}…
                 </p>
               </div>
+            )}
+            {anchorOn && (
+              <p
+                className={cn(
+                  "mt-3 rounded-lg border px-3 py-2 font-mono text-[9.5px] leading-4",
+                  anchorRecord?.verified
+                    ? "border-mint/20 bg-mint/[0.04] text-mint/85"
+                    : anchorRecord?.error
+                      ? "border-red-400/20 bg-red-400/[0.05] text-red-300/85"
+                      : "border-amber-300/20 bg-amber-300/[0.04] text-amber-200/80",
+                )}
+              >
+                {anchorRecord?.verified
+                  ? "verified on the mindit_models anchor program"
+                  : anchorRecord?.error
+                    ? `anchor mirror error: ${anchorRecord.error}`
+                    : "mirrored to anchor · attestation pending"}
+              </p>
             )}
             <p className="mt-4 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground/45">
               artifacts · {selected.artifactCids.length}
