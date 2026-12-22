@@ -31,14 +31,20 @@ size, so multi-GB files live in the content-addressed vault or remote storage.
 
 ## status
 
-- 2026-12-21: Anchor source written; not compiled (CLI unavailable in that session).
-- 2026-12-22: `avm` + `anchor` 0.31.1 installed (`~/.avm/bin/anchor-0.31.1`). `programs/models/Cargo.toml`
-  now includes `[workspace]` + `[profile.release]` (overflow-checks) as Anchor requires. Build is still
-  **not completed**: `anchor build` needs `rustup` (absent on this machine) for `cargo-build-sbf`, and
-  installing the SBF platform tools/toolchain needs more free disk than was available. No devnet deploy.
-  The running app uses the deterministic local mirror in `packages/network/src/chain.ts`
-  (`LocalChainRegistry`) which records the same commitment fields in a hash-linked event log for offline
-  dev and tests.
+- 2026-12-21: Anchor source written.
+- 2026-12-22: **compiled and tested on a local validator.** `cargo-build-sbf` produced `target/deploy/mindit_models.so`
+  (222 KB) using the platform-tools v1.57 toolchain. Program id synced to the generated dev keypair
+  `wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2` (keypair lives in gitignored `target/deploy/`, never committed).
+  `Anchor.toml` and `declare_id!` were updated; `Cargo.lock` is committed.
+- `scripts/anchor-e2e.ts` (`pnpm anchor:e2e`) deploys against `solana-test-validator` (instructions in
+  `docs/network.md`), registers a base model + a child with `parent` set, attests both with `verify_model`, then
+  decodes the on-chain accounts and checks lineage, artifact roots, adapter/dataset/eval commitments, license
+  and count. All checks pass on the local validator.
+- The web app can mirror registrations to the cluster when `MINDIT_ANCHOR_RPC_URL`,
+  `MINDIT_ANCHOR_PROGRAM_ID`, `MINDIT_ANCHOR_PAYER_KEYPAIR` are set (`packages/network/src/anchor-chain.ts`).
+- Not done: devnet/mainnet deployment, `anchor test` TS suite, replacing `LocalChainRegistry` as the primary log.
+- Building here needed a workaround for the missing `rustup` (PATH shim mapping `+toolchain` to the cached
+  v1.57 platform-tools cargo); on a machine with rustup, `anchor build` should work directly.
 
 ## to build and test locally
 
