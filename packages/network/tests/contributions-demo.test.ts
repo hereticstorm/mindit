@@ -136,7 +136,7 @@ describe("demo journey", () => {
     expect(snapshot.stats.chainEvents).toBeGreaterThanOrEqual(5);
     expect(snapshot.chain.log.ok).toBe(true);
     // top-up replay was idempotent
-    expect(snapshot.ledger.totals.topUpMicros).toBe(1_000_000);
+    expect(snapshot.ledger.totals.topUpMicros).toBe(1_750_000); // $1 demo user + $0.50 atlas + $0.25 hermes sandbox budgets
     expect(snapshot.ledger.pending.unsettledUsageCount).toBe(0);
     expect(snapshot.ledger.batches[0]?.batchId).toBe("demo-batch-1");
 
