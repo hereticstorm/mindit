@@ -9,7 +9,7 @@ const dirs: string[] = [];
 async function freshNetwork() {
   const dir = await mkdtemp(join(tmpdir(), "mindit-network-"));
   dirs.push(dir);
-  return new MinditNetwork({ dataDir: dir });
+  return new MinditNetwork({ dataDir: dir, loraRunner: null });
 }
 
 afterEach(async () => {

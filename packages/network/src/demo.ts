@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { usdToMicros } from "@mindit/ledger";
 import { SOLANA_FIXTURE_JSONL } from "./demo-fixture";
 import { MinditNetwork, type NetworkSnapshot } from "./network";
+import type { LoraRunnerConfig } from "./lora-runner";
 
 export interface DemoReport {
   dataDir: string;
@@ -39,9 +40,9 @@ export interface DemoReport {
  * model version, an accepted contribution and simulated accounting.
  * deterministic in content. no paid API keys, no network access.
  */
-export async function runDemo(options: { dataDir: string; reset?: boolean }): Promise<DemoReport> {
+export async function runDemo(options: { dataDir: string; reset?: boolean; loraRunner?: LoraRunnerConfig | null }): Promise<DemoReport> {
   if (options.reset) rmSync(options.dataDir, { recursive: true, force: true });
-  const network = new MinditNetwork({ dataDir: options.dataDir });
+  const network = new MinditNetwork({ dataDir: options.dataDir, loraRunner: options.loraRunner });
   const steps: string[] = [];
 
   // 1. knowledge collection

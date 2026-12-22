@@ -18,7 +18,7 @@ afterEach(async () => {
 describe("contribution network", () => {
   it("runs the lifecycle and includes an accepted contribution in a new dataset version", async () => {
     const dir = await freshDir();
-    const network = new MinditNetwork({ dataDir: dir });
+    const network = new MinditNetwork({ dataDir: dir, loraRunner: null });
     const collection = network.createCollection({ name: "knowledge" });
 
     const submitted = network.submitContribution({
@@ -60,7 +60,7 @@ describe("contribution network", () => {
 
   it("rejects contributions with private data, poisoned content or duplicates", async () => {
     const dir = await freshDir();
-    const network = new MinditNetwork({ dataDir: dir });
+    const network = new MinditNetwork({ dataDir: dir, loraRunner: null });
 
     const email = network.submitContribution({ kind: "knowledge", content: "contact me at someone@example.com for the full dataset details.", author: "a" });
     const emailCheck = network.validateContribution(email.id);
@@ -89,7 +89,7 @@ describe("contribution network", () => {
 
   it("rate limits an author and supports manual rejection", async () => {
     const dir = await freshDir();
-    const network = new MinditNetwork({ dataDir: dir });
+    const network = new MinditNetwork({ dataDir: dir, loraRunner: null });
     for (let index = 0; index < 6; index += 1) {
       network.submitContribution({ kind: "knowledge", content: `observation number ${index} about solana account rent and lamports.`, author: "spammer" });
     }
@@ -108,7 +108,7 @@ describe("contribution network", () => {
 describe("demo journey", () => {
   it("completes the full journey offline with isolated data", async () => {
     const dir = await freshDir();
-    const report = await runDemo({ dataDir: join(dir, "demo"), reset: true });
+    const report = await runDemo({ dataDir: join(dir, "demo"), reset: true, loraRunner: null });
 
     expect(report.steps.length).toBeGreaterThanOrEqual(10);
     expect(report.trainingSimulated).toBe(false);
@@ -142,7 +142,7 @@ describe("demo journey", () => {
 
     // all committed artifacts still verify in the vault
     for (const artifact of snapshot.vault.artifacts) {
-      expect((await new MinditNetwork({ dataDir: join(dir, "demo") }).vault.verify(artifact.cid)).ok).toBe(true);
+      expect((await new MinditNetwork({ dataDir: join(dir, "demo"), loraRunner: null }).vault.verify(artifact.cid)).ok).toBe(true);
     }
   }, 30_000);
 });
