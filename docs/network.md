@@ -60,13 +60,57 @@ adapter / dataset / evaluation commitments, an owner, a parent version and a lic
 | sha-256 cids, chunking, dedupe, quota, gc, verify | real, tested |
 | dataset version manifests + export + compare | real, tested |
 | tiny-lm training run + held-out eval before/after | **real** gradient descent, tested, deterministic. a tiny demo model, not an LLM |
+| `lora` training on an open-weight model | **real** when the local Python runner is available (`.venv` + `python/requirements.txt`): PyTorch + PEFT, real LoRA adapter, held-out loss before/after. verified with `HuggingFaceTB/SmolLM2-135M-Instruct` (460,800 trainable params, adapter 1.86 MB). falls back to a clearly labeled simulated run when the runner is missing |
+| `qlora` / `simulated` experiment runners | **explicitly simulated**: placeholder adapter + deterministic placeholder metrics, marked `simulated` everywhere (4-bit QLoRA needs CUDA/bitsandbytes) |
+| Hugging Face import | **real** public Hub API: commit sha + file list with LFS sha-256 digests are committed in a model-card artifact; weights stay on the Hub |
+| Hugging Face export | implemented (repo create + file upload via Hub API), mocked tests only — needs `HF_TOKEN` for a live run |
+| real inference accounting | chat / research / image / audio book provider cost + user charge (provider cost × 1.30 default) into the ledger, with a one-time simulated $1 trial credit per browser id and optional creator share when `modelKey` is a registered model. **simulated ledger** — no funds move |
 | model lineage, verification, chain event log | real, tested (local mirror) |
 | contribution checks + lifecycle + inclusion into dataset version | real, tested |
-| lora / qlora / simulated experiment runners | **explicitly simulated**: placeholder adapter + deterministic placeholder metrics, marked `simulated` everywhere |
 | ledger, creator share, settlement batches | real code, **simulated accounting**. no funds move |
 | contributor rewards | **simulated, non-withdrawable, bounded** ($0.05 per accepted contribution, hard cap $5) |
 | remote storage adapters (IPFS, S3) | implemented, not exercised against live services here |
-| Anchor program | source written, not compiled/tested in this environment (`anchor` CLI unavailable) |
+| Anchor program | source written; Anchor CLI 0.31.1 was installed via avm, but SBF compilation is blocked in this environment (no rustup for `cargo-build-sbf`, low disk) — not compiled/tested |
+
+### real open-weight model lifecycle
+
+One real model proves the whole loop:
+
+```bash
+uv venv .venv --python 3.13
+uv pip install --python .venv/bin/python -r python/requirements.txt   # torch, transformers, peft, accelerate
+
+pnpm demo:lora            # ~10 s once the model (~270 MB) is cached
+```
+
+1. import `HuggingFaceTB/SmolLM2-135M-Instruct` from the Hub (commit `12fd25f…`, 25 files, 134,515,008 params, apache-2.0) → base model card + local chain commitment
+2. dataset `solana-basics-lora` v1 (18 records: 14 train, 4 eval)
+3. experiment spec `method=lora`: rank 8, alpha 16, lr 5e-4, 3 epochs / max 42 steps, maxLength 96, targets `q_proj,v_proj`, seed 7
+4. `python/lora_runner.py` (PyTorch 2.16 + PEFT 0.22 on MPS) trains 460,800 LoRA params; held-out loss **6.368 → 5.9735** (ppl 582.9 → 392.9), improved = true
+5. adapter (`adapter_model.safetensors`, 1.86 MB) + config + eval report + experiment manifest stored in the vault
+6. child version `…-smollm2-135m-instruct-lora@0.1.0` registered with parent, adapter/dataset/eval commitments; 6 artifacts verified; chain verified=true
+7. simulated $0.01 usage on the child → creator share $0.002, treasury $0.008, settlement batch
+
+run it against the UI with the same data dir:
+
+```bash
+MINDIT_DATA_DIR=.mindit-lora MINDIT_HF_HOME=.lora-cache pnpm --filter @mindit/web dev
+```
+
+env: `MINDIT_HF_HOME` (HF cache), `MINDIT_LORA_RUNNER=off` (force simulated fallback), `MINDIT_PYTHON`, `HF_TOKEN` (Hub export / gated repos).
+
+### inference accounting
+
+`apps/web/src/lib/accounting.ts` is called from `/api/chat`, `/api/research`, `/api/images`, `/api/audio` when a provider returns usage/cost:
+
+- provider cost = tokens × `MINDIT_PRICE_*` (or image/audio price env) — booked as `provider_cost`
+- user charge = provider cost × (1 + `MINDIT_MARKUP_BPS/10000`, default 3000) — debits `user:<browserId>`
+- creator share = 20% of the charge when the request names a registered `modelKey` owned by someone other than `mindit`; remainder to `treasury`
+- first use of a browser id gets one simulated `$1` trial credit (idempotent key `trial:<userId>`)
+- idempotency keys: `infer:<requestId>`, `provider:<requestId>` (requestId is generated per request)
+- the streaming `done` event now reports `costUsd` (charge), `providerCostUsd` and `requestId`; the chat "cost so far" counter shows the charge
+- zero-cost providers (ollama, demo backends) book nothing
+- accounting failures never break a response (result `recorded: false` with a reason)
 
 ## data model on disk (default `.mindit/`, override with `MINDIT_DATA_DIR`)
 
@@ -97,6 +141,7 @@ adapter / dataset / evaluation commitments, an owner, a parent version and a lic
 | `/contributions` | POST | `submit`, `validate`, `review`, `accept`, `reject` |
 | `/ledger` | POST | `topup`, `usage`, `settle` |
 | `/artifacts` | POST | `verify` |
+| `/hub` | POST | `import` `{repoId, id?, version?}` · `export` `{repoId, files:[{path,cid}], message?}` (needs `HF_TOKEN`) |
 
 the web app keeps one `MinditNetwork` per server process (`apps/web/src/lib/network.ts`), with state
 persisted to disk after every mutation.
@@ -124,20 +169,21 @@ submit contribution → validate → review → accept into v2 with simulated re
 
 ## current limitations
 
-- conversation history and `chat` mode are not yet wired into the network ledger or vault (separate flows)
-- no real LoRA/QLoRA GPU runner; the manifest contract is ready for one
-- no Postgres/Redis — state is file-backed for local dev; a DB adapter would slot behind the same classes
-- `LocalChainRegistry` is not an Anchor client; `programs/models` has not been compiled here
+- chat history still lives in localStorage, not in the vault/Postgres; inference accounting is booked in the simulated ledger, not settled on-chain
+- no real QLoRA: 4-bit needs CUDA/bitsandbytes; local LoRA runs on CPU/MPS (SmolLM2-135M ≈ 10 s for 18 short examples)
+- the Anchor program is still uncompiled (`cargo-build-sbf` needs rustup + the SBF toolchain; disk headroom was low in this session); the app uses the local chain mirror
+- HF export is tested against mocks only (no token available in the session); gated/private model import needs a token and is not implemented in `fetchHuggingFaceModel`
+- creators earn only when the request passes a registered `modelKey`; the workspace UI does not send one yet (API smoke does)
+- no x402 handler, no distributed storage beyond the optional IPFS/S3 publishers, no token rewards
 - remote adapters (IPFS/S3) are not covered by integration tests
 - contribution dedupe is exact/normalized-text only (no semantic similarity)
-- tiny-lm eval is a tiny held-out byte prediction task; results say nothing about general model quality
+- tiny-lm eval is a tiny held-out byte prediction task; the LoRA eval is 4 held-out examples — evidence for fitting this small dataset only, not general quality
 
 ## next sprint (suggested)
 
-1. compile + test `programs/models` with Anchor on a machine that has the CLI; replace the local mirror
-   with an Anchor client behind the same `NetworkSnapshot` shape.
-2. wire chat usage into the ledger (one idempotent usage per request) and show creator shares for models
-   registered in the network.
-3. add a GPU LoRA/QLoRA runner adapter implementing the same experiment manifest + eval report contract.
-4. persist to Postgres behind the existing service classes; move rate limits to Redis.
-5. real remote storage smoke test (IPFS local node + MinIO S3) and an export/import bundle format.
+1. finish P0: compile + test `programs/models` with Anchor (needs rustup + SBF platform tools + disk), deploy to **devnet only**, replace `LocalChainRegistry` with an Anchor client adapter behind the same snapshot contract.
+2. make the trained adapter servable: run inference with base + LoRA adapter (Python runner or vLLM/llama.cpp adapter), add a model picker entry / `modelKey` for registered versions so chat requests pay the creator share.
+3. P1 polish: larger Solana dataset + real held-out eval suite (perplexity + task accuracy), QLoRA via bitsandbytes on CUDA, HF export live test with a token, gated model import.
+4. P2: x402-compatible 402 flow for agent inference payments (USDC), IPFS/S3 live smoke tests (Kubo + MinIO), export/import bundle for vault + registry.
+5. P3: contributor economy — dataset/model contribution attribution graph, quality-weighted bounded rewards, verified-contribution dashboard.
+6. Postgres + Redis adapters behind the existing service classes; move accounting/metering out of process memory.
