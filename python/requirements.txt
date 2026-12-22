@@ -1,0 +1,6 @@
+# real LoRA runner dependencies (installed in .venv with uv)
+#   uv venv .venv && uv pip install --python .venv/bin/python -r python/requirements.txt
+torch>=2.6
+transformers>=4.50
+peft>=0.14
+accelerate>=1.0
