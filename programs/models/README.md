@@ -31,12 +31,14 @@ size, so multi-GB files live in the content-addressed vault or remote storage.
 
 ## status
 
-The Anchor source is provided but was **not compiled or tested in the session
-that added it** because the `anchor` CLI is not installed on this machine
-(`solana-cli` and `rustc` are available). The running app uses the deterministic
-local mirror in `packages/network/src/chain.ts` (`LocalChainRegistry`) which
-records the same commitment fields in a hash-linked event log for offline dev
-and tests.
+- 2026-12-21: Anchor source written; not compiled (CLI unavailable in that session).
+- 2026-12-22: `avm` + `anchor` 0.31.1 installed (`~/.avm/bin/anchor-0.31.1`). `programs/models/Cargo.toml`
+  now includes `[workspace]` + `[profile.release]` (overflow-checks) as Anchor requires. Build is still
+  **not completed**: `anchor build` needs `rustup` (absent on this machine) for `cargo-build-sbf`, and
+  installing the SBF platform tools/toolchain needs more free disk than was available. No devnet deploy.
+  The running app uses the deterministic local mirror in `packages/network/src/chain.ts`
+  (`LocalChainRegistry`) which records the same commitment fields in a hash-linked event log for offline
+  dev and tests.
 
 ## to build and test locally
 
