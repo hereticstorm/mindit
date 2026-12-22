@@ -1,4 +1,7 @@
 export * from "./lora-runner";
+export * from "./lora-serve";
+export * from "./activity";
+export * from "./agents";
 export * from "./huggingface";
 export * from "./anchor-chain";
 export * from "./store";

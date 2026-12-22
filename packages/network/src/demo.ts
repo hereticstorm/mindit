@@ -154,6 +154,25 @@ export async function runDemo(options: { dataDir: string; reset?: boolean; loraR
   const settlement = network.settle("demo-batch-1");
   steps.push(`settled simulated usage in batch ${settlement.batch.batchId} · hash ${settlement.batch.hash.slice(0, 16)}…`);
 
+  const atlas = network.registerAgent({
+    name: "atlas",
+    role: "archive researcher",
+    description: "sandbox agent bound to the adapted model",
+    modelKey,
+    budgetUsd: 0.5,
+    owner: "demo",
+  });
+  network.registerAgent({
+    name: "hermes",
+    role: "dataset courier",
+    description: "sandbox agent bound to the base model",
+    modelKey: base.model.key,
+    budgetUsd: 0.25,
+    owner: "demo",
+  });
+  steps.push(`registered sandbox agents atlas → ${modelKey} and hermes → ${base.model.key} (bounded budgets, no real spending)`);
+  void atlas;
+
   const snapshot = await network.snapshot();
   const contributorBalance = snapshot.ledger.balances[`contributor:${contribution.author}`] ?? 0;
 

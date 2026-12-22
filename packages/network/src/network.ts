@@ -36,7 +36,10 @@ import {
 } from "./genome";
 import { fetchHuggingFaceModel, hfCreateRepo, hfUploadFile, type HfModelInfo } from "./huggingface";
 import { anchorAddressFor, anchorClientFromEnv, type AnchorChainClient, type AnchorMirrorRecord } from "./anchor-chain";
-import type { LoraRunnerConfig } from "./lora-runner";
+import { ActivityLog, type ActivityEvent } from "./activity";
+import { AgentRuntime, type Agent, type AgentTask } from "./agents";
+import { detectLoraRunner, type LoraRunnerConfig } from "./lora-runner";
+import { LoraServeManager, type LoraServerInfo } from "./lora-serve";
 import { newId, readJsonFile, writeJsonFile } from "./store";
 
 export interface NetworkPaths {
@@ -87,6 +90,14 @@ export interface NetworkSnapshot {
     programId?: string;
     mirror: AnchorMirrorRecord[];
   };
+  /** persistent sandbox agents and their tasks */
+  agents: Agent[];
+  agentTasks: AgentTask[];
+  /** replayable, hash-linked activity stream (newest first) */
+  activity: ActivityEvent[];
+  activityIntegrity: { ok: boolean; events: number; brokenAt?: number };
+  /** local LoRA inference servers (python/lora_server.py) */
+  servers: LoraServerInfo[];
 }
 
 export interface RegisterBaseModelInput {
@@ -149,6 +160,9 @@ export class MinditNetwork {
   readonly lab: ExperimentLab;
   readonly contributions: ContributionNetwork;
   readonly remoteAdapters: RemoteVaultAdapter[];
+  readonly activity: ActivityLog;
+  readonly agents: AgentRuntime;
+  readonly servers: LoraServeManager;
   readonly anchor: AnchorChainClient | null;
   private readonly anchorMirrorPath: string;
   private anchorMirror: AnchorMirrorRecord[] = [];
@@ -193,6 +207,21 @@ export class MinditNetwork {
       chain: this.chain,
     });
     this.remoteAdapters = options.remoteAdapters ?? remoteAdaptersFromEnv();
+    this.activity = new ActivityLog(join(options.dataDir, "activity.jsonl"));
+    this.agents = new AgentRuntime(join(options.dataDir, "agents.json"), {
+      activity: this.activity,
+      ledger: this.ledger,
+      registry: this.registry,
+      submitContribution: (content, author) => this.contributions.submit({ kind: "knowledge", content, author }),
+      validateContribution: (id) => this.contributions.validate(id),
+    });
+    const loraRunner = options.loraRunner === undefined ? detectLoraRunner() : options.loraRunner;
+    this.servers = new LoraServeManager({
+      vault: this.vault,
+      registry: this.registry,
+      dataDir: options.dataDir,
+      runner: loraRunner,
+    });
     this.anchor = options.anchor === undefined ? anchorClientFromEnv() : options.anchor;
     this.anchorMirrorPath = join(options.dataDir, "anchor.json");
     this.anchorMirror = readJsonFile<{ version: 1; mirror: AnchorMirrorRecord[] }>(this.anchorMirrorPath, {
@@ -368,6 +397,14 @@ export class MinditNetwork {
     const commitment = this.chain.modelCommitment(model.key);
     if (!commitment) this.chainRegister(model);
     if (this.anchor) await this.mirrorModelToAnchor(model);
+    this.activity.append({
+      type: "model.registered",
+      origin: "live",
+      actor: { kind: "human", id: model.owner, label: model.owner },
+      target: { kind: "model", id: model.key },
+      summary: `base model reference ${model.key} registered (${model.baseModel ?? model.id})`,
+      data: { family: model.family, license: model.license, kind: model.kind },
+    });
     return { model, commitment: this.chain.modelCommitment(model.key)! };
   }
 
@@ -376,6 +413,14 @@ export class MinditNetwork {
     const model = this.registry.register(input);
     this.chainRegister(model);
     this.queueAnchorMirror(model);
+    this.activity.append({
+      type: "model.registered",
+      origin: "live",
+      actor: { kind: "human", id: model.owner, label: model.owner },
+      target: { kind: "model", id: model.key },
+      summary: `${model.kind} version ${model.key} registered${model.parentKey ? ` (parent ${model.parentKey})` : ""}`,
+      data: { family: model.family, parentKey: model.parentKey ?? null, kind: model.kind },
+    });
     return { model, commitment: this.chain.modelCommitment(model.key)! };
   }
 
@@ -391,6 +436,7 @@ export class MinditNetwork {
     fetchImpl?: typeof fetch;
   }): Promise<{ model: ModelVersion; commitment: ModelCommitment; info: HfModelInfo }> {
     const info = await fetchHuggingFaceModel(input.repoId, input.fetchImpl);
+    const owner_hint = "huggingface";
     const slug = (
       input.id ??
       info.repoId
@@ -444,6 +490,15 @@ export class MinditNetwork {
       },
     });
     this.chainRegister(model);
+    this.activity.append({
+      type: "model.registered",
+      origin: "live",
+      actor: { kind: "human", id: owner_hint, label: "hugging face import" },
+      target: { kind: "model", id: model.key },
+      summary: `imported ${info.repoId} from Hugging Face (${info.files.length} files, commit ${info.commitSha.slice(0, 10)})`,
+      data: { source: "huggingface", repoId: info.repoId, commitSha: info.commitSha, license: info.license ?? null },
+    });
+    if (this.anchor) await this.mirrorModelToAnchor(model);
     return { model, commitment: this.chain.modelCommitment(model.key)!, info };
   }
 
@@ -488,6 +543,14 @@ export class MinditNetwork {
     if (verification.ok) {
       this.chain.markVerified(key);
       if (this.anchor) await this.mirrorModelToAnchor(this.registry.get(key));
+      this.activity.append({
+        type: "model.verified",
+        origin: "live",
+        actor: { kind: "system", id: "vault", label: "vault" },
+        target: { kind: "model", id: key },
+        summary: `${verification.artifacts.length} artifacts of ${key} re-hashed and verified`,
+        data: { artifacts: verification.artifacts.length, anchor: Boolean(this.anchor) },
+      });
     }
     return { verification, commitment: this.chain.modelCommitment(key) };
   }
@@ -563,11 +626,32 @@ export class MinditNetwork {
     this.chainRegister(model);
     if (this.anchor) await this.mirrorModelToAnchor(model);
     this.lab.setResultModel(run.id, model.key);
-    return this.lab.getRun(run.id);
+    const finished = this.lab.getRun(run.id);
+    const spec = this.lab.getSpec(run.specId);
+    if (finished.metrics) {
+      this.activity.append({
+        type: "training.completed",
+        origin: finished.simulated ? "simulated" : "live",
+        actor: { kind: "human", id: spec.createdBy, label: spec.createdBy },
+        target: { kind: "model", id: model.key },
+        summary: `${finished.simulated ? "simulated" : "real"} ${spec.method} run ${run.id}: held-out loss ${finished.metrics.before.loss} → ${finished.metrics.after.loss}${finished.metrics.improved ? " (improved)" : ""}`,
+        data: { runId: run.id, specId: spec.id, method: spec.method, improved: finished.metrics.improved, simulated: finished.simulated, durationMs: finished.durationMs ?? null },
+      });
+    }
+    return finished;
   }
 
   submitContribution(input: SubmitContributionInput): Contribution {
-    return this.contributions.submit(input);
+    const contribution = this.contributions.submit(input);
+    this.activity.append({
+      type: "contribution.submitted",
+      origin: "live",
+      actor: { kind: "human", id: contribution.author, label: contribution.author },
+      target: { kind: "contribution", id: contribution.id },
+      summary: `contribution ${contribution.id} submitted by ${contribution.author} (${contribution.kind})`,
+      data: { kind: contribution.kind, contentHash: contribution.contentHash },
+    });
+    return contribution;
   }
 
   validateContribution(id: string): Contribution {
@@ -582,8 +666,51 @@ export class MinditNetwork {
     return this.contributions.reject(id, input);
   }
 
-  acceptContribution(id: string, input: { collectionId: string; reviewer: string; note?: string }) {
-    return this.contributions.accept(id, input);
+  async acceptContribution(id: string, input: { collectionId: string; reviewer: string; note?: string }) {
+    const result = await this.contributions.accept(id, input);
+    this.activity.append({
+      type: "contribution.accepted",
+      origin: "live",
+      actor: { kind: "human", id: input.reviewer, label: input.reviewer },
+      target: { kind: "contribution", id },
+      summary: `contribution ${id} accepted into ${input.collectionId} v${result.contribution.includedIn?.versionNumber} with a simulated reward`,
+      data: { rewardMicros: result.contribution.rewardMicros ?? 0, versionId: result.versionId, simulated: true },
+    });
+    return result;
+  }
+
+  /** persistent sandbox agents (bounded compute budgets, simulated tasks) */
+  registerAgent(input: Parameters<AgentRuntime["register"]>[0]): Agent {
+    return this.agents.register(input);
+  }
+
+  runAgentTask(agentId: string, input: Parameters<AgentRuntime["runTask"]>[1]) {
+    return this.agents.runTask(agentId, input);
+  }
+
+  dormantAgent(agentId: string, reason = "manual"): Agent {
+    return this.agents.setDormant(agentId, reason);
+  }
+
+  reactivateAgent(agentId: string): Agent {
+    return this.agents.reactivate(agentId);
+  }
+
+  /** local LoRA inference servers (python/lora_server.py) for registered adapters */
+  startInferenceServer(modelKey: string): Promise<LoraServerInfo> {
+    return this.servers.start(modelKey);
+  }
+
+  stopInferenceServer(modelKey: string): Promise<LoraServerInfo | null> {
+    return this.servers.stop(modelKey);
+  }
+
+  inferenceServers(): LoraServerInfo[] {
+    return this.servers.list();
+  }
+
+  findInferenceServer(modelKey: string): LoraServerInfo | undefined {
+    return this.servers.findRunning(modelKey);
   }
 
   /** simulated inference usage booked through the idempotent ledger. */
@@ -606,7 +733,17 @@ export class MinditNetwork {
   }
 
   settle(batchId: string) {
-    return this.ledger.settle(batchId);
+    const result = this.ledger.settle(batchId);
+    if (!result.replayed) {
+      this.activity.append({
+        type: "ledger.settlement",
+        origin: "live",
+        actor: { kind: "system", id: "ledger", label: "ledger" },
+        summary: `simulated settlement batch ${batchId} over ${result.batch.txIds.length} usage tx (${result.batch.usageMicros} µ$)`,
+        data: { batchId, hash: result.batch.hash, creatorMicros: result.batch.creatorMicros, treasuryMicros: result.batch.treasuryMicros, simulated: true },
+      });
+    }
+    return result;
   }
 
   /** push an artifact to configured remote adapters (ipfs / s3). optional. */
@@ -667,6 +804,11 @@ export class MinditNetwork {
         programId: this.anchor?.programId.toBase58(),
         mirror: [...this.anchorMirror],
       },
+      agents: this.agents.list(),
+      agentTasks: this.agents.tasks().slice(0, 100),
+      activity: this.activity.list({ limit: 200 }),
+      activityIntegrity: this.activity.verify(),
+      servers: this.servers.list(),
     };
   }
 }
