@@ -35,6 +35,7 @@ import {
   type RegisterModelInput,
 } from "./genome";
 import { fetchHuggingFaceModel, hfCreateRepo, hfUploadFile, type HfModelInfo } from "./huggingface";
+import { anchorAddressFor, anchorClientFromEnv, type AnchorChainClient, type AnchorMirrorRecord } from "./anchor-chain";
 import type { LoraRunnerConfig } from "./lora-runner";
 import { newId, readJsonFile, writeJsonFile } from "./store";
 
@@ -78,6 +79,13 @@ export interface NetworkSnapshot {
     loraRunner: boolean;
     /** true when HF_TOKEN is present so adapters can be exported to the Hub */
     huggingFaceExport: boolean;
+  };
+  /** optional on-chain mirror (mindit_models Anchor program). disabled when env is unset. */
+  anchor: {
+    enabled: boolean;
+    rpcUrl?: string;
+    programId?: string;
+    mirror: AnchorMirrorRecord[];
   };
 }
 
@@ -141,6 +149,10 @@ export class MinditNetwork {
   readonly lab: ExperimentLab;
   readonly contributions: ContributionNetwork;
   readonly remoteAdapters: RemoteVaultAdapter[];
+  readonly anchor: AnchorChainClient | null;
+  private readonly anchorMirrorPath: string;
+  private anchorMirror: AnchorMirrorRecord[] = [];
+  private readonly pendingAnchor = new Set<Promise<void>>();
 
   constructor(options: {
     dataDir: string;
@@ -149,6 +161,8 @@ export class MinditNetwork {
     remoteAdapters?: RemoteVaultAdapter[];
     /** undefined = auto-detect the local Python runner; null = force simulated fallback */
     loraRunner?: LoraRunnerConfig | null;
+    /** undefined = build from MINDIT_ANCHOR_* env when present; null = disabled */
+    anchor?: AnchorChainClient | null;
   }) {
     this.paths = networkPaths(options.dataDir);
     this.vault = new Vault({
@@ -179,6 +193,116 @@ export class MinditNetwork {
       chain: this.chain,
     });
     this.remoteAdapters = options.remoteAdapters ?? remoteAdaptersFromEnv();
+    this.anchor = options.anchor === undefined ? anchorClientFromEnv() : options.anchor;
+    this.anchorMirrorPath = join(options.dataDir, "anchor.json");
+    this.anchorMirror = readJsonFile<{ version: 1; mirror: AnchorMirrorRecord[] }>(this.anchorMirrorPath, {
+      version: 1,
+      mirror: [],
+    }).mirror;
+  }
+
+  private saveAnchorMirror(): void {
+    writeJsonFile(this.anchorMirrorPath, { version: 1, mirror: this.anchorMirror });
+  }
+
+  private anchorParentAddress(parentKey: string): string | undefined {
+    if (!this.anchor || !this.registry.has(parentKey)) return undefined;
+    const parent = this.registry.get(parentKey);
+    return anchorAddressFor(this.anchor, {
+      key: parent.key,
+      publishedAt: parent.publishedAt,
+      owner: this.anchor.payer.publicKey.toBase58(),
+    }).address;
+  }
+
+  private queueAnchorMirror(model: ModelVersion): void {
+    if (!this.anchor) return;
+    const task = this.mirrorModelToAnchor(model)
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingAnchor.delete(task);
+      });
+    this.pendingAnchor.add(task);
+  }
+
+  /**
+   * register a model version + attest verification on the mindit_models Anchor
+   * program (when configured). never throws — on-chain problems are recorded in
+   * anchor.json and do not block the local registry.
+   */
+  private async mirrorModelToAnchor(model: ModelVersion): Promise<void> {
+    const client = this.anchor;
+    if (!client) return;
+    const ownerKey = client.payer.publicKey;
+    const owner = ownerKey.toBase58();
+    const existing = this.anchorMirror.find((item) => item.modelKey === model.key);
+    const record: AnchorMirrorRecord = existing ?? {
+      modelKey: model.key,
+      modelAddress: "",
+      verified: false,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      const target = anchorAddressFor(client, { key: model.key, publishedAt: model.publishedAt, owner });
+      record.modelAddress = target.address;
+      await client.initializeRegistry();
+
+      if (!record.registerSignature) {
+        try {
+          const registered = await client.registerModel({
+            modelKey: model.key,
+            family: model.family,
+            version: model.version,
+            kind: model.kind,
+            parentKey: model.parentKey,
+            parentAddress: model.parentKey ? this.anchorParentAddress(model.parentKey) : undefined,
+            baseModel: model.baseModel,
+            baseHash: model.baseHash,
+            adapterCid: model.adapterCid,
+            datasetCid: model.datasetCid,
+            evalCid: model.evalCid,
+            artifactCids: model.artifactCids,
+            license: model.license,
+            owner,
+            publishedAt: model.publishedAt,
+            endpoint: model.endpoint,
+          });
+          record.registerSignature = registered.signature;
+          record.modelAddress = registered.modelAddress;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "register_model failed";
+          if (!/already in use|custom program error: 0x0/i.test(message)) throw error;
+          // the account already exists (same model key + publish time): treat as registered
+          const info = await client.getModel(target.address);
+          if (!info) throw error;
+          record.registerSignature = record.registerSignature ?? "existing-account";
+          record.artifactRoot = info.artifactRoot;
+        }
+      }
+
+      if (!record.verifySignature) {
+        const verified = await client.verifyModel({
+          owner,
+          modelIdHash: target.modelIdHash,
+          versionHash: target.versionHash,
+        });
+        record.verifySignature = verified.signature;
+      }
+
+      const info = await client.getModel(record.modelAddress);
+      if (info) {
+        record.verified = info.verified;
+        record.artifactRoot = info.artifactRoot;
+      }
+      record.error = undefined;
+    } catch (error) {
+      record.error = error instanceof Error ? error.message : "anchor mirror failed";
+    }
+    record.updatedAt = new Date().toISOString();
+    const index = this.anchorMirror.findIndex((item) => item.modelKey === model.key);
+    if (index >= 0) this.anchorMirror[index] = record;
+    else this.anchorMirror.push(record);
+    this.saveAnchorMirror();
   }
 
   private chainRegister(model: ModelVersion): void {
@@ -243,6 +367,7 @@ export class MinditNetwork {
     });
     const commitment = this.chain.modelCommitment(model.key);
     if (!commitment) this.chainRegister(model);
+    if (this.anchor) await this.mirrorModelToAnchor(model);
     return { model, commitment: this.chain.modelCommitment(model.key)! };
   }
 
@@ -250,6 +375,7 @@ export class MinditNetwork {
   registerModelVersion(input: RegisterModelInput): { model: ModelVersion; commitment: ModelCommitment } {
     const model = this.registry.register(input);
     this.chainRegister(model);
+    this.queueAnchorMirror(model);
     return { model, commitment: this.chain.modelCommitment(model.key)! };
   }
 
@@ -359,7 +485,10 @@ export class MinditNetwork {
   /** verify every artifact of a version against the vault and record it on the local chain. */
   async verifyModel(key: string): Promise<{ verification: ModelVerification; commitment: ModelCommitment | null }> {
     const verification = await this.registry.verify(key, this.vault);
-    if (verification.ok) this.chain.markVerified(key);
+    if (verification.ok) {
+      this.chain.markVerified(key);
+      if (this.anchor) await this.mirrorModelToAnchor(this.registry.get(key));
+    }
     return { verification, commitment: this.chain.modelCommitment(key) };
   }
 
@@ -432,6 +561,7 @@ export class MinditNetwork {
       simulatedTraining: draft.simulatedTraining,
     });
     this.chainRegister(model);
+    if (this.anchor) await this.mirrorModelToAnchor(model);
     this.lab.setResultModel(run.id, model.key);
     return this.lab.getRun(run.id);
   }
@@ -490,6 +620,7 @@ export class MinditNetwork {
   }
 
   async snapshot(): Promise<NetworkSnapshot> {
+    if (this.pendingAnchor.size > 0) await Promise.allSettled([...this.pendingAnchor]);
     const models = this.registry.list().map((model) => ({
       ...model,
       commitment: this.chain.modelCommitment(model.key),
@@ -529,6 +660,12 @@ export class MinditNetwork {
       capabilities: {
         loraRunner: this.lab.hasRealLoraRunner(),
         huggingFaceExport: Boolean(process.env.HF_TOKEN),
+      },
+      anchor: {
+        enabled: this.anchor !== null,
+        rpcUrl: this.anchor?.connection.rpcEndpoint,
+        programId: this.anchor?.programId.toBase58(),
+        mirror: [...this.anchorMirror],
       },
     };
   }

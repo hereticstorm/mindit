@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@mindit/ledger": "workspace:*",
-    "@mindit/vault": "workspace:*"
+    "@mindit/vault": "workspace:*",
+    "@solana/web3.js": "^1.99.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
