@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { BadgeCheck, FlaskConical, GitBranch, ShieldAlert, ShieldQuestion } from "lucide-react";
 import type { NetworkSnapshot } from "@mindit/network";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 
 type Models = NetworkSnapshot["models"];
@@ -259,7 +260,15 @@ export function LineagePanel({
                 <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-brand-soft/70">
                   {selected.kind} · {selected.family}
                 </p>
-                <h3 className="mt-1 truncate text-base font-semibold tracking-tight">{selected.name}</h3>
+                <h3 className="mt-1 flex items-center gap-1.5 truncate text-base font-semibold tracking-tight">
+                  <span className="truncate">{selected.name}</span>
+                  <CopyButton
+                    value={selected.key}
+                    label="model key"
+                    toastMessage="model key copied"
+                    className="size-4"
+                  />
+                </h3>
                 <p className="font-mono text-[10.5px] text-muted-foreground/50">{selected.key}</p>
               </div>
               <span
@@ -335,10 +344,13 @@ export function LineagePanel({
                         </p>
                         <p className="mt-1 font-mono text-lg text-foreground/90">{metrics.loss}</p>
                         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.06]">
-                          <div
-                            className={cn("h-full rounded-full", phase === "after" && selected.evaluation!.improved ? "bg-mint/80" : "bg-brand/60")}
-                            style={{ width: `${Math.min(100, (metrics.loss / max) * 100)}%` }}
-                          />
+                        <motion.div
+                          key={`${selected.key}-${phase}`}
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.min(100, (metrics.loss / max) * 100)}%` }}
+                          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                          className={cn("h-full rounded-full", phase === "after" && selected.evaluation!.improved ? "bg-mint/80" : "bg-brand/60")}
+                        />
                         </div>
                         <p className="mt-1.5 font-mono text-[10px] text-muted-foreground/50">
                           ppl {metrics.perplexity} · acc {(metrics.accuracy * 100).toFixed(1)}% · n={metrics.samples}
@@ -476,8 +488,11 @@ export function LineagePanel({
             </p>
             <ul className="mt-2 space-y-1.5">
               {selected.artifactCids.map((cid) => (
-                <li key={cid} className="truncate font-mono text-[10.5px] text-muted-foreground/60" title={cid}>
-                  {short(cid, 30)}
+                <li key={cid} className="flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground/60">
+                  <span className="min-w-0 truncate" title={cid}>
+                    {short(cid, 30)}
+                  </span>
+                  <CopyButton value={cid} label="artifact cid" toastMessage="artifact cid copied" className="size-4" />
                 </li>
               ))}
             </ul>
@@ -538,13 +553,18 @@ function Detail({
 
 function Commitment({ label, value, mono }: { label: string; value?: string; mono?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.04] pb-2 last:border-0">
+    <div className="flex items-center justify-between gap-3 border-b border-white/[0.04] pb-2 last:border-0">
       <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground/40">{label}</span>
-      <span
-        className={cn("min-w-0 truncate text-right text-[11px] text-foreground/75", mono && "font-mono text-[10px]")}
-        title={value ?? "—"}
-      >
-        {value ? (mono ? short(value, 26) : value) : "—"}
+      <span className="flex min-w-0 items-center justify-end gap-1">
+        <span
+          className={cn("min-w-0 truncate text-right text-[11px] text-foreground/75", mono && "font-mono text-[10px]")}
+          title={value ?? "—"}
+        >
+          {value ? (mono ? short(value, 26) : value) : "—"}
+        </span>
+        {value && (
+          <CopyButton value={value} label={label} toastMessage={`${label} copied`} className="size-4" />
+        )}
       </span>
     </div>
   );
