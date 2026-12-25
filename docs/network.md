@@ -68,9 +68,12 @@ adapter / dataset / evaluation commitments, an owner, a parent version and a lic
 | model lineage, verification, chain event log | real, tested (local mirror) |
 | contribution checks + lifecycle + inclusion into dataset version | real, tested |
 | ledger, creator share, settlement batches | real code, **simulated accounting**. no funds move |
+| on-chain settlement commitments + receipt proofs | **real on a local validator**: every settled batch writes a `SettlementBatch` account (Merkle root over usage receipts + micro-USD totals), linked through a `SettlementHead`. per-receipt Merkle proofs verify against the on-chain root (`GET /api/network/receipts`, `pnpm verify:receipt`). the amounts committed are still simulated accounting |
+| on-chain contribution attestations | **real on a local validator**: accepted contributions write a `ContributionAttestation` account (content/normalized/author/dataset hashes + reward + kind), PDA includes the attester so independent validators can attest the same contribution |
+| on-chain agent budget policies | **real on a local validator**: each sandbox agent gets an `AgentPolicy` account; `record_agent_task` is rejected by the program if it would exceed the budget, exceed the per-task cap, replay a task id, or target a dormant policy. budgets are simulated micro-USD units |
 | contributor rewards | **simulated, non-withdrawable, bounded** ($0.05 per accepted contribution, hard cap $5) |
 | remote storage adapters (IPFS, S3) | implemented, not exercised against live services here |
-| Anchor program | **compiled and tested on a local validator** (`cargo-build-sbf` via the cached v1.57 platform tools with a rustup-less shim, 222 KB `.so`). `AnchorChainClient` + `scripts/anchor-e2e.ts` register base + child with parent account, attest both, and verify decoded on-chain accounts against local commitments. Optional on-chain mirror in `MinditNetwork` when `MINDIT_ANCHOR_*` env is set. **Not deployed to devnet/mainnet; local chain mirror remains the primary log.** |
+| Anchor program | **compiled and tested on a local validator** (`cargo-build-sbf` via the cached v1.57 platform tools with a rustup-less shim, ~340 KB `.so`, protocol v2). `AnchorChainClient` + `scripts/anchor-e2e.ts` (models) and `scripts/anchor-protocol-e2e.ts` (settlements, receipts, contribution attestations, agent policies — 28 checks) run against `solana-test-validator`. Optional on-chain mirror in `MinditNetwork` when `MINDIT_ANCHOR_*` env is set. **Not deployed to devnet/mainnet; local chain mirror remains the primary log.** |
 
 ### real open-weight model lifecycle
 
@@ -101,7 +104,7 @@ env: `MINDIT_HF_HOME` (HF cache), `MINDIT_LORA_RUNNER=off` (force simulated fall
 
 ### anchor program on a local validator
 
-`programs/models` compiles to a 222 KB SBF program (`mindit_models`). Program id in this repo:
+`programs/models` compiles to a ~340 KB SBF program (`mindit_models`). Program id in this repo:
 `wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2` (generated dev keypair under
 `programs/models/target/deploy/mindit_models-keypair.json`, **never committed** — on a fresh clone, regenerate
 with `cargo build-sbf` and sync `declare_id!` + `Anchor.toml`, or `anchor keys sync`).
@@ -119,19 +122,94 @@ solana program deploy programs/models/target/deploy/mindit_models.so \
   --program-id programs/models/target/deploy/mindit_models-keypair.json \
   --payer .anchor-payer.json --url http://127.0.0.1:8899
 
-# e2e: registers base + child (parent = base account), attests both, decodes accounts and compares
+# protocol v2 e2e (models + settlements/receipts + attestations + agent budgets; 28 checks, re-run safe)
 MINDIT_ANCHOR_RPC_URL=http://127.0.0.1:8899 \
 MINDIT_ANCHOR_PROGRAM_ID=wkpjYYcViwr7uLq6QoHn9FxQqDY13gViBWCCMPhBrn2 \
-MINDIT_ANCHOR_PAYER_KEYPAIR=.anchor-payer.json pnpm anchor:e2e
+MINDIT_ANCHOR_PAYER_KEYPAIR=.anchor-payer.json pnpm anchor:protocol
+
+# models-only e2e (register + verify base/child, decode and compare)
+pnpm anchor:e2e --rpc=http://127.0.0.1:8899 --payer=.anchor-payer.json
 ```
 
-what `scripts/anchor-e2e.ts` checks: base + child `verified` flags, `parent == base ModelAccount`,
-`artifactRoot == artifactRootOf(artifactCids)`, `adapterHash/datasetHash/evalHash == sha256(cid)`, license,
-artifact count, and `listModels()` count.
+> toolchain note (this machine, 2026-12-25): the `.so` built with Agave 4.5.0 `cargo-build-sbf` (platform-tools
+> v1.57) was rejected by the 2.1.0 validator (`ELF error: Offset or value is out of bounds`). Use the matching
+> Agave 4.4.2 tools (`~/.local/share/solana/install/releases/stable-…/solana-release/bin/solana-test-validator`,
+> `solana program deploy`, `solana airdrop`). On a normal machine with rustup, `anchor build && anchor test` works.
+>
+> `scripts/anchor-e2e.ts` constructs its `MinditNetwork` with `anchor: null` on purpose (it drives the Anchor
+> client manually), so it is safe to run with or without `MINDIT_ANCHOR_*` exported.
+
+what `scripts/anchor-protocol-e2e.ts` checks (local validator, 28 checks):
+
+- **models** — base + child registered/attested on-chain (existing path)
+- **settlements** — two ledger batches committed on-chain; batch 1 has 2 receipts, batch 2 has 1; `SettlementHead`
+  advances (`batch_count`, `last_batch`, cumulative totals); batch 2's `prev_batch` points at batch 1; on-chain
+  `merkle_root`, `batch_hash`, `batch_id_hash`, `receipt_count` and totals equal the local ledger values
+- **receipts** — `network.receiptProof(batch, tx)` verifies locally and matches the on-chain root; the leaf commits to
+  the charged amount, creator/treasury split and model; tampered receipt / leaf / sibling / root fail verification;
+  single-receipt batch has root == leaf and an empty proof
+- **contribution attestations** — accepted contribution creates an `[b"attestation", contribution_id_hash, attester]`
+  PDA; on-chain content, normalized, author and dataset-manifest hashes, reward, kind and attester match
+- **agent policies** — `register_agent` stores authority, budget, per-task cap and model binding; inference tasks
+  debit `spent_micros` and write a per-task receipt PDA `[b"agent_task", policy, task_id_hash]`. The program rejects
+  (a) a task that would exceed the total budget, (b) a task above the per-task cap, (c) replaying a recorded task id,
+  (d) any task on a dormant policy — and rejected attempts leave on-chain spend untouched. A task the local sandbox
+  refuses becomes a failed receipt + dormancy on-chain; reactivation flips the status back.
+- **listing** — `listBatches`, `listAgentPolicies`, `listAgentTasks` decode all accounts by layout from the program.
+
+### on-chain accounts (protocol v2)
+
+| account | seeds | holds |
+|---|---|---|
+| `RegistryConfig` | `["registry"]` | admin, model count (unchanged from v1) |
+| `ModelAccount` | `["model", owner, model_id_hash, version_hash]` | model version commitments + verification (unchanged, 847 B) |
+| `SettlementHead` | `["settlement_head"]` | authority, `batch_count`, `last_batch`, cumulative usage/creator/treasury micros (130 B) |
+| `SettlementBatch` | `["batch", batch_id_hash]` | batch hash, receipt Merkle root, receipt count, usage/creator/treasury micros, `prev_batch`, `sequence`, period, `settled_at` (254 B) |
+| `ContributionAttestation` | `["attestation", contribution_id_hash, attester]` | attester, author/content/normalized/dataset hashes, reward, kind, `attested_at` (243 B) |
+| `AgentPolicy` | `["agent", agent_id_hash]` | authority, optional model key hash, budget, spent, per-task cap, completed/failed counts, status, timestamps (180 B) |
+| `AgentTaskReceipt` | `["agent_task", policy, task_id_hash]` | agent policy, task id hash, cost, success, `completed_at` (115 B) |
+
+instructions: `initialize_registry`, `register_model`, `verify_model`, `set_endpoint`,
+`initialize_settlement`, `settle_batch`, `attest_contribution`, `register_agent`, `record_agent_task`,
+`set_agent_status`. Every account has a `layout_version` byte + `reserved[32]`; sizes are fixed and mirrored in
+`packages/network/src/anchor-chain.ts` (`*_SIZE` constants + decoders, unit-tested against synthetic buffers).
+
+### settlement receipts & Merkle proofs
+
+```
+ledger usage tx ──canonical receipt──▶ leaf = sha256("mindit:receipt:v1\n" + canonicalJSON(receipt))
+                                          │
+batch = settled usage txs ──▶ leaves sorted ──▶ Merkle tree (odd nodes promoted, internal = sha256(0x01‖l‖r))
+                                          │
+                                root + totals + batch hash ──settle_batch──▶ SettlementBatch (Solana)
+                                          │
+GET /api/network/receipts?batchId=&txId= ──▶ { receipt, leaf, index, count, proof[], root, anchor: { onchainRoot, rootMatches } }
+                                          │
+tsx scripts/verify-receipt.ts --file=proof.json --batch=<id> --rpc=… --program=…   (read-only, no keypair)
+```
+
+- `packages/network/src/receipts.ts`: `usageReceiptFromTransaction`, `receiptLeaf`, `buildReceiptTree`,
+  `merkleProofAt`, `verifyMerkleProof`, `verifyReceiptProof`, `batchReceipts`.
+- `GET /api/network/receipts?batchId=<id>&txId=<ledger tx id>` returns the proof; when an anchor cluster is configured
+  it also reads the `SettlementBatch` account and reports `anchor.rootMatches`.
+- `pnpm verify:receipt --file=proof.json --batch=<id> --rpc=<url> --program=<id>` verifies without the Mindit server:
+  it recomputes the leaf, checks the Merkle proof, derives the batch PDA, reads the account from RPC and compares the
+  on-chain root.
+- the ledger tab (`/network`) shows the on-chain batch chip (sequence, account, tx, root) and a **prove a receipt**
+  button that calls the API and renders the proof + "root matches solana batch …".
+- what the chain proves: the receipt (amounts, model, timestamp, idempotency key) is one of the receipts committed to
+  by the on-chain root at settlement time, and the batch is ordered in the on-chain settlement chain. It does **not**
+  prove that real funds moved — the ledger is simulated accounting. It also does not prove the inference happened as
+  described; it binds the accounting record.
 
 mirror mode in the app: set the same three `MINDIT_ANCHOR_*` variables for the web server. Every model
-registration/verification is then also sent to the cluster (best-effort; state in `<dataDir>/anchor.json`,
-surfaced on the lineage tab as on-chain account + tx signatures). Without them the app stays on the local mirror.
+registration/verification, settled batch, accepted contribution and agent policy/task/status change is then also sent
+to the cluster through one sequential best-effort queue (state in `<dataDir>/anchor.json` v2: `mirror`, `batches`,
+`attestations`, `agents`), surfaced in the UI: lineage tab (model account + tx), ledger tab (batch + receipt proofs),
+contribute tab (attestation account + tx), Rookery inspector (agent policy account + on-chain spent/status).
+Failures are recorded per record (`error`) and never fail the local write. Without `MINDIT_ANCHOR_*` the app stays on
+the local mirror, still builds receipt proofs and reports `anchor.enabled: false`.
+
 
 ### inference accounting
 
@@ -203,10 +281,13 @@ submit contribution → validate → review → accept into v2 with simulated re
 
 ## current limitations
 
-- chat history still lives in localStorage, not in the vault/Postgres; inference accounting is booked in the simulated ledger, not settled on-chain
+- chat history still lives in localStorage, not in the vault/Postgres; inference accounting is booked in the simulated ledger — settlement batches are committed on-chain as Merkle roots when an anchor cluster is configured, but **no USDC moves** (no x402 / payment rails yet)
 - no real QLoRA: 4-bit needs CUDA/bitsandbytes; local LoRA runs on CPU/MPS (SmolLM2-135M ≈ 10 s for 18 short examples)
-- the Anchor program compiles and runs on a local validator (`solana-test-validator`) and the app can mirror registrations/verifications to it; it is **not deployed to a public cluster** (no devnet deploy yet) and the local chain mirror remains the primary log. CI needs the SBF toolchain (or `anchor build` with rustup) to reproduce the build; committed `Cargo.lock` pins the crate graph.
-- the optional anchor mirror is best-effort: failures are recorded in `<dataDir>/anchor.json` and never fail local registration; only the payer key is supported as owner (`MINDIT_ANCHOR_PAYER_KEYPAIR`).
+- the Anchor program compiles and runs on a local validator (`solana-test-validator`). The app mirrors models, settlement batches, contribution attestations and agent policies to it; it is **not deployed to a public cluster** (no devnet deploy yet) and the local chain mirror remains the primary log. CI needs the SBF toolchain (or `anchor build` with rustup) to reproduce the build; committed `Cargo.lock` pins the crate graph. The validator e2e (`pnpm anchor:protocol`) is a script, not part of `pnpm test`.
+- the optional anchor mirror is best-effort and sequential: failures are recorded per record in `<dataDir>/anchor.json` and never fail local writes; only the payer key is supported as signer/authority/attester/owner (`MINDIT_ANCHOR_PAYER_KEYPAIR`). In the app, model owner, registry admin, settlement-head authority, attestation attester, agent authority and agent owner are all the same payer key — multi-party roles are on-chain fields but not yet exercised with separate keys.
+- on-chain receipts prove inclusion in a settlement root and tie amounts/model/time to it; they do not prove that the underlying inference ran or that real funds moved (simulated units). Contribution attestations are permissionless signed claims (the attester is recorded); there is no on-chain quality or quorum logic yet.
+- agent budgets are enforced by the program in simulated micro-USD units; off-chain sandbox spend and on-chain `spent_micros` are reconciled on every mirror step, but a task the server never reports is invisible to the chain (the chain caps what is reported; it does not observe compute).
+- Merkle proofs are single-batch (no cross-batch aggregation / on-chain proof verification instruction yet); `verify-receipt.ts` is the reference verifier.
 - HF export is tested against mocks only (no token available in the session); gated/private model import needs a token and is not implemented in `fetchHuggingFaceModel`
 - creators earn only when the request passes a registered `modelKey`; the workspace UI does not send one yet (API smoke does)
 - no x402 handler, no distributed storage beyond the optional IPFS/S3 publishers, no token rewards
@@ -216,9 +297,9 @@ submit contribution → validate → review → accept into v2 with simulated re
 
 ## next sprint (suggested)
 
-1. deploy `programs/models` to **devnet** when authorized (new program keypair, `anchor keys sync` or manual `declare_id!`, set `MINDIT_ANCHOR_*`), then make the Anchor account the primary registry and keep the hash-linked log as a cache; add Anchor TS tests (`anchor test`) alongside `scripts/anchor-e2e.ts`.
-2. make the trained adapter servable: run inference with base + LoRA adapter (Python runner or vLLM/llama.cpp adapter), add a model picker entry / `modelKey` for registered versions so chat requests pay the creator share.
-3. P1 polish: larger Solana dataset + real held-out eval suite (perplexity + task accuracy), QLoRA via bitsandbytes on CUDA, HF export live test with a token, gated model import.
-4. P2: x402-compatible 402 flow for agent inference payments (USDC), IPFS/S3 live smoke tests (Kubo + MinIO), export/import bundle for vault + registry.
-5. P3: contributor economy — dataset/model contribution attribution graph, quality-weighted bounded rewards, verified-contribution dashboard.
-6. Postgres + Redis adapters behind the existing service classes; move accounting/metering out of process memory.
+1. deploy `programs/models` to **devnet** when authorized (new program keypair, `anchor keys sync` or manual `declare_id!`, set `MINDIT_ANCHOR_*`), then make the Anchor account the primary registry and keep the hash-linked log as a cache; wire the existing `scripts/anchor-protocol-e2e.ts` into CI behind a validator service (or `anchor test`).
+2. **x402 / USDC settlement on top of the receipt root**: when a batch's merkle root is settled, let a keeper pay out creator shares in USDC against receipt proofs (one transfer per creator per batch, referenced by the batch PDA); receipts already commit the per-receipt creator/treasury split. This is the step that turns verifiable accounting into real payouts.
+3. multi-key roles: let creators register models with their own wallet (not the payer), separate settlement authority / validator attester keys, and add a contribution-attestation quorum (M-of-N independent attestations per contribution) with UI in `/network`.
+4. on-chain receipt verification: a small instruction (or CPI into a light Merkle verifier) that checks a receipt proof on-chain so a payout program can trust it without an off-chain verifier; batch receipt roots across periods.
+5. P1 polish: larger Solana dataset + real held-out eval suite (perplexity + task accuracy), QLoRA via bitsandbytes on CUDA, HF export live test with a token, gated model import.
+6. P2: IPFS/S3 live smoke tests (Kubo + MinIO), export/import bundle for vault + registry, Postgres + Redis adapters behind the existing service classes.
