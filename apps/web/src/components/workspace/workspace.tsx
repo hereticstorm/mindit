@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, Menu, PanelLeft, X } from "lucide-react";
 import { readServerEvents } from "@/lib/sse-client";
+import { cn } from "@/lib/utils";
 import { AnimatedUsd } from "./animated-usd";
 import { Composer } from "./composer";
 import { EmptyState } from "./empty-state";
@@ -514,8 +515,14 @@ export function Workspace() {
           <div className="flex flex-1 items-center justify-end">
             <div
               title="estimated cost for everything in this browser"
-              className="flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 font-mono text-[10px]"
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 font-mono text-[10px] transition-colors duration-300 hover:border-white/[0.12]"
             >
+              <span
+                className={cn(
+                  "size-1.5 rounded-full transition-all duration-500",
+                  cost > 0 ? "bg-mint shadow-[0_0_8px_rgba(74,222,128,0.6)]" : "bg-white/15",
+                )}
+              />
               <span className="hidden text-muted-foreground/45 sm:inline">cost</span>
               <span className="text-mint">
                 <AnimatedUsd value={cost} />

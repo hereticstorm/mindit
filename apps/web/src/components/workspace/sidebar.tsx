@@ -16,6 +16,7 @@ function SidebarContent({
   onNew,
   onDelete,
   onClose,
+  accentLayoutId,
 }: {
   conversations: Conversation[];
   activeId: string | null;
@@ -23,6 +24,7 @@ function SidebarContent({
   onNew: () => void;
   onDelete: (id: string) => void;
   onClose?: () => void;
+  accentLayoutId: string;
 }) {
   return (
     <div className="flex h-full w-[272px] shrink-0 flex-col bg-[#0a0a0c]">
@@ -49,9 +51,9 @@ function SidebarContent({
         <button
           type="button"
           onClick={onNew}
-          className="flex h-9 w-full items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[12px] text-foreground/85 transition-all hover:border-white/[0.14] hover:bg-white/[0.05] active:scale-[0.99]"
+          className="group flex h-9 w-full items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[12px] text-foreground/85 transition-all hover:border-white/[0.14] hover:bg-white/[0.05] active:scale-[0.99]"
         >
-          <Plus className="size-3.5 text-brand" />
+          <Plus className="size-3.5 text-brand transition-transform duration-300 group-hover:rotate-90" />
           new chat
           <span className="ml-auto hidden font-mono text-[9px] text-muted-foreground/40 sm:inline">
             ⌘ K
@@ -74,6 +76,13 @@ function SidebarContent({
             const active = conversation.id === activeId;
             return (
               <div key={conversation.id} className="group/item relative">
+                {active && (
+                  <motion.span
+                    layoutId={accentLayoutId}
+                    className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand"
+                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => onSelect(conversation.id)}
@@ -86,7 +95,7 @@ function SidebarContent({
                 >
                   <config.icon
                     className={cn(
-                      "size-3.5 shrink-0",
+                      "size-3.5 shrink-0 transition-transform duration-200 group-hover/item:scale-110",
                       active ? "text-brand" : "text-muted-foreground/50",
                     )}
                   />
@@ -114,12 +123,21 @@ function SidebarContent({
             <p className="text-[10px] text-muted-foreground/50">10 messages on us</p>
           </div>
           <span className="rounded-full border border-white/[0.06] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-muted-foreground/50">
-            devnet
+            simulated
           </span>
         </div>
         <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-muted-foreground/45">
-          <Link href="/network" className="flex items-center gap-1.5 text-brand-soft/80 transition-colors hover:text-foreground">
+          <Link
+            href="/network"
+            className="flex items-center gap-1.5 whitespace-nowrap text-brand-soft/80 transition-colors hover:text-foreground"
+          >
             <Network className="size-3" /> network lab
+          </Link>
+          <Link
+            href="/world"
+            className="whitespace-nowrap text-brand-soft/80 transition-colors hover:text-foreground"
+          >
+            rookery
           </Link>
           <a
             href={GITHUB_URL}
@@ -168,7 +186,7 @@ export function Sidebar({
         transition={{ type: "spring", stiffness: 380, damping: 36 }}
         className="hidden shrink-0 overflow-hidden border-r border-white/[0.06] md:block"
       >
-        <SidebarContent {...shared} />
+        <SidebarContent {...shared} accentLayoutId="sidebar-accent-desktop" />
       </motion.aside>
 
       {/* mobile: drawer */}
@@ -189,7 +207,7 @@ export function Sidebar({
               transition={{ type: "spring", stiffness: 420, damping: 38 }}
               className="fixed inset-y-0 left-0 z-50 border-r border-white/[0.07] shadow-2xl md:hidden"
             >
-              <SidebarContent {...shared} onClose={onMobileClose} />
+              <SidebarContent {...shared} onClose={onMobileClose} accentLayoutId="sidebar-accent-mobile" />
             </motion.aside>
           </>
         )}

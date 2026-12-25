@@ -1,17 +1,16 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { motion } from "motion/react";
 import {
-  Check,
-  Copy,
   Download,
   ExternalLink,
   Globe,
   Sparkles,
 } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 import { AudioPlayer, AudioSkeleton } from "./audio-player";
 import type { Source, UiMessage } from "./types";
@@ -82,8 +81,8 @@ export function Message({
       transition={{ type: "spring", stiffness: 420, damping: 34 }}
       className="group flex gap-3.5"
     >
-      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-brand/20 bg-brand/10">
-        <Sparkles className="size-3.5 text-brand" />
+      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-brand/20 bg-brand/10 transition-transform duration-500 group-hover:scale-105">
+        <Sparkles className="size-3.5 text-brand transition-transform duration-700 group-hover:rotate-12" />
       </div>
 
       <div className="min-w-0 flex-1 pt-0.5">
@@ -263,18 +262,6 @@ function Sources({ sources }: { sources: Source[] }) {
 }
 
 function MessageMeta({ message }: { message: UiMessage }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(message.content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard unavailable
-    }
-  }
-
   const hasMeta =
     message.content.length > 0 ||
     message.provider ||
@@ -287,14 +274,13 @@ function MessageMeta({ message }: { message: UiMessage }) {
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-muted-foreground/40">
       {message.content.length > 0 && (
-        <button
-          type="button"
-          onClick={() => void copy()}
-          className="flex items-center gap-1 opacity-0 transition-all hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          {copied ? <Check className="size-3 text-mint" /> : <Copy className="size-3" />}
-          {copied ? "copied" : "copy"}
-        </button>
+        <CopyButton
+          value={message.content}
+          label="message"
+          toastMessage="message copied to clipboard"
+          showLabel
+          className="min-w-[3.6em] uppercase tracking-wider opacity-0 transition-opacity duration-200 focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
+        />
       )}
       {message.model && <span className="truncate">{message.model}</span>}
       {message.provider && (
