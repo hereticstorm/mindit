@@ -72,6 +72,43 @@ export interface Capabilities {
   audio: { id: string; name: string; demo: boolean; voices: AudioVoice[] };
 }
 
+export interface BillingIntent {
+  id: string;
+  amountMicros: number;
+  status: "pending" | "paid" | "expired";
+  createdAt: string;
+  expiresAt: string;
+  memo: string;
+  reference: string;
+  paidAt?: string;
+  paidSignature?: string;
+  paidAmountMicros?: number;
+  payer?: string;
+  solanaPayUrl: string;
+  explorerUrl: string | null;
+}
+
+export interface BillingPaymentsConfig {
+  enabled: boolean;
+  cluster?: string;
+  mint?: string;
+  treasury?: string;
+  treasuryAta?: string;
+  decimals?: number;
+  minUsd?: number;
+  maxUsd?: number;
+  ttlSeconds?: number;
+  liveCluster?: boolean;
+}
+
+/** GET /api/billing/me — the session's credit balance + USDC top-up config */
+export interface BillingState {
+  balanceMicros: number;
+  trialCreditMicros: number;
+  payments: BillingPaymentsConfig;
+  intents: BillingIntent[];
+}
+
 export function titleFrom(text: string): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > 46 ? `${clean.slice(0, 46)}…` : clean || "new chat";

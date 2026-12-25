@@ -15,7 +15,8 @@ import {
  * to the offline demo provider so the flow still works end to end.
  */
 export function getImageProvider(): ImageProvider {
-  const requested = process.env.MINDIT_IMAGE_PROVIDER ?? "demo";
+  // real images out of the box: pollinations (flux) works keyless; set MINDIT_IMAGE_PROVIDER=demo for offline use
+  const requested = process.env.MINDIT_IMAGE_PROVIDER ?? "pollinations";
 
   switch (requested) {
     case "replicate":

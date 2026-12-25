@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { microsToUsd, usdToMicros } from "@mindit/ledger";
 import { AudioProviderError, MAX_AUDIO_CHARS } from "@mindit/audio-providers";
 import { z } from "zod";
-import { recordInferenceUsage } from "@/lib/accounting";
+import { ensureCreditFor, insufficientCreditBody, recordInferenceUsage, userChargeMicros } from "@/lib/accounting";
 import { getAudioProvider, isDemoAudioProvider } from "@/lib/audio-provider";
 import { moderateInput } from "@/lib/moderation";
 import { estimateAudioCost } from "@/lib/pricing";
-import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getNetwork } from "@/lib/network";
+import { sessionUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,8 +21,9 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await sessionUserId();
   const rateLimit = checkRateLimit(
-    `audio:${clientKey(request)}`,
+    `audio:${userId}`,
     Number(process.env.MINDIT_RATE_LIMIT_PER_MINUTE ?? 30),
   );
   if (!rateLimit.ok) {
@@ -49,6 +51,13 @@ export async function POST(request: Request) {
   }
 
   const provider = getAudioProvider();
+  const demo = isDemoAudioProvider(provider);
+  // audio cost is known up-front: refuse before calling the provider when credit is short
+  const audioChargeMicros = demo ? 0 : userChargeMicros(usdToMicros(estimateAudioCost(parsed.data.text.length)));
+  if (audioChargeMicros > 0) {
+    const credit = ensureCreditFor(getNetwork(), userId, audioChargeMicros);
+    if (!credit.ok) return NextResponse.json(insufficientCreditBody(credit), { status: 402 });
+  }
 
   try {
     const result = await provider.generate({
@@ -56,13 +65,12 @@ export async function POST(request: Request) {
       voice: parsed.data.voice,
       signal: request.signal,
     });
-    const demo = isDemoAudioProvider(provider);
     const providerCostMicros = estimateAudioCost(parsed.data.text.length);
     let chargeMicros = 0;
     const requestId = crypto.randomUUID();
     if (!demo && providerCostMicros > 0) {
       chargeMicros = recordInferenceUsage(getNetwork(), {
-        userId: parsed.data.userId,
+        userId,
         kind: "audio",
         provider: provider.id,
         providerCostMicros: usdToMicros(providerCostMicros),

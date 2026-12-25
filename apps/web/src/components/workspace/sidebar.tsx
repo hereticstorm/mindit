@@ -2,12 +2,18 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { Github, Network, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Coins, Github, Network, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { modeConfig } from "./modes";
-import type { Conversation } from "./types";
+import type { BillingState, Conversation } from "./types";
 
 const GITHUB_URL = "https://github.com/hereticstorm/mindit";
+
+function formatCredit(micros: number): string {
+  // whole dollars read as $5.00; partial balances keep 4 decimals so small charges are visible
+  if (micros === 0 || micros % 1_000_000 === 0) return `$${(micros / 1_000_000).toFixed(2)}`;
+  return `$${(micros / 1_000_000).toFixed(4)}`;
+}
 
 function SidebarContent({
   conversations,
@@ -17,6 +23,8 @@ function SidebarContent({
   onDelete,
   onClose,
   accentLayoutId,
+  billing,
+  onAddCredit,
 }: {
   conversations: Conversation[];
   activeId: string | null;
@@ -25,6 +33,8 @@ function SidebarContent({
   onDelete: (id: string) => void;
   onClose?: () => void;
   accentLayoutId: string;
+  billing: BillingState | null;
+  onAddCredit: () => void;
 }) {
   return (
     <div className="flex h-full w-[272px] shrink-0 flex-col bg-[#0a0a0c]">
@@ -116,16 +126,41 @@ function SidebarContent({
       </div>
 
       <div className="border-t border-white/[0.06] p-3">
-        <div className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
-          <span className="size-1.5 rounded-full bg-mint" />
+        <button
+          type="button"
+          onClick={onAddCredit}
+          title="credit balance · add USDC credit"
+          className="group flex w-full items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-left transition-colors hover:border-brand/25 hover:bg-white/[0.04]"
+        >
+          <span
+            className={cn(
+              "size-1.5 shrink-0 rounded-full transition-colors duration-300",
+              billing === null ? "bg-white/20" : billing.balanceMicros > 0 ? "bg-mint" : "bg-amber-300",
+            )}
+          />
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] text-foreground/80">free trial</p>
-            <p className="text-[10px] text-muted-foreground/50">10 messages on us</p>
+            <p className="text-[11px] text-foreground/80 tabular-nums">
+              {billing ? `${formatCredit(billing.balanceMicros)} credit` : "…"}
+            </p>
+            <p className="truncate text-[10px] text-muted-foreground/50">
+              {billing === null
+                ? "loading balance"
+                : billing.payments.enabled
+                  ? `USDC on ${billing.payments.cluster ?? "solana"} · add credit`
+                  : "trial credit · simulated"}
+            </p>
           </div>
-          <span className="rounded-full border border-white/[0.06] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-muted-foreground/50">
-            simulated
-          </span>
-        </div>
+          {billing?.payments.enabled ? (
+            <span className="rounded-full border border-mint/25 bg-mint/[0.06] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-mint/85">
+              usdc
+            </span>
+          ) : (
+            <span className="rounded-full border border-white/[0.06] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-wider text-muted-foreground/50">
+              trial
+            </span>
+          )}
+          <Coins className="size-3.5 text-muted-foreground/45 transition-all duration-300 group-hover:scale-110 group-hover:text-brand" />
+        </button>
         <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-muted-foreground/45">
           <Link
             href="/network"
@@ -168,6 +203,8 @@ export function Sidebar({
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
+  billing: BillingState | null;
+  onAddCredit: () => void;
 }) {
   const shared = {
     conversations: content.conversations,
@@ -175,6 +212,8 @@ export function Sidebar({
     onSelect: content.onSelect,
     onNew: content.onNew,
     onDelete: content.onDelete,
+    billing: content.billing,
+    onAddCredit: content.onAddCredit,
   };
 
   return (

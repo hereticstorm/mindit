@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { usdToMicros, userAccount } from "@mindit/ledger";
 import { MinditNetwork } from "@mindit/network";
-import { ensureTrialCredit, recordInferenceUsage, userChargeMicros } from "../src/lib/accounting";
+import { ensureCreditFor, ensureTrialCredit, insufficientCreditBody, recordInferenceUsage, trialCreditMicros, userChargeMicros } from "../src/lib/accounting";
 
 function freshNetwork() {
   const dir = mkdtempSync(join(tmpdir(), "mindit-accounting-"));
@@ -113,6 +113,34 @@ describe("real inference accounting", () => {
       expect(network.ledger.balanceOf(userAccount("broke-user"))).toBe(usdToMicros(1));
       expect(network.ledger.snapshot().pending.unsettledUsageCount).toBe(0);
     } finally {
+      cleanup();
+    }
+  });
+
+  it("supports disabling the trial credit and pre-flight credit checks (402 shape)", () => {
+    const { network, cleanup } = freshNetwork();
+    const previous = process.env.MINDIT_TRIAL_CREDIT_USD;
+    try {
+      process.env.MINDIT_TRIAL_CREDIT_USD = "0";
+      expect(trialCreditMicros()).toBe(0);
+      expect(ensureTrialCredit(network, "u-new")).toBe(0);
+      expect(network.ledger.transactions()).toHaveLength(0);
+
+      const blocked = ensureCreditFor(network, "u-new", 1_144);
+      expect(blocked).toEqual({ ok: false, balanceMicros: 0, requiredMicros: 1_144 });
+      expect(insufficientCreditBody(blocked)).toMatchObject({ code: "insufficient_credit", balanceMicros: 0, requiredMicros: 1_144 });
+      // free providers require nothing
+      expect(ensureCreditFor(network, "u-new", 0).ok).toBe(true);
+
+      // a USDC top-up (booked by the payments service) unlocks paid requests
+      network.ledger.topUp({ userId: "u-new", amountMicros: 5_000_000, idempotencyKey: "usdc:test-sig", description: "USDC top-up", ref: "pay_test" });
+      const ok = ensureCreditFor(network, "u-new", 1_144);
+      expect(ok).toMatchObject({ ok: true, balanceMicros: 5_000_000 });
+      // the trial top-up is never booked when disabled
+      expect(network.ledger.transactions().filter((tx) => tx.idempotencyKey === "trial:u-new")).toHaveLength(0);
+    } finally {
+      if (previous === undefined) delete process.env.MINDIT_TRIAL_CREDIT_USD;
+      else process.env.MINDIT_TRIAL_CREDIT_USD = previous;
       cleanup();
     }
   });

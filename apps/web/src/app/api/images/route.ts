@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { microsToUsd, usdToMicros } from "@mindit/ledger";
 import { ASPECT_RATIOS, ImageProviderError } from "@mindit/image-providers";
 import { z } from "zod";
-import { recordInferenceUsage } from "@/lib/accounting";
+import { ensureCreditFor, insufficientCreditBody, recordInferenceUsage, userChargeMicros } from "@/lib/accounting";
 import { getImageProvider, isDemoImageProvider } from "@/lib/image-provider";
 import { moderateInput } from "@/lib/moderation";
 import { estimateImageCost } from "@/lib/pricing";
-import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getNetwork } from "@/lib/network";
+import { sessionUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,8 +21,9 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await sessionUserId();
   const rateLimit = checkRateLimit(
-    `image:${clientKey(request)}`,
+    `image:${userId}`,
     Number(process.env.MINDIT_RATE_LIMIT_PER_MINUTE ?? 30),
   );
   if (!rateLimit.ok) {
@@ -49,6 +51,13 @@ export async function POST(request: Request) {
   }
 
   const provider = getImageProvider();
+  const demo = isDemoImageProvider(provider);
+  // image cost is known up-front: refuse before calling the provider when credit is short
+  const imageChargeMicros = demo ? 0 : userChargeMicros(usdToMicros(estimateImageCost(1)));
+  if (imageChargeMicros > 0) {
+    const credit = ensureCreditFor(getNetwork(), userId, imageChargeMicros);
+    if (!credit.ok) return NextResponse.json(insufficientCreditBody(credit), { status: 402 });
+  }
 
   try {
     const result = await provider.generate({
@@ -56,14 +65,13 @@ export async function POST(request: Request) {
       aspectRatio: (parsed.data.aspectRatio ?? "1:1") as never,
       signal: request.signal,
     });
-    const demo = isDemoImageProvider(provider);
     const providerCostMicros = estimateImageCost(result.images.length);
     let chargeMicros = 0;
     let requestId: string | undefined;
     if (!demo && providerCostMicros > 0) {
       requestId = crypto.randomUUID();
       chargeMicros = recordInferenceUsage(getNetwork(), {
-        userId: parsed.data.userId,
+        userId,
         kind: "image",
         provider: provider.id,
         providerCostMicros: usdToMicros(providerCostMicros),

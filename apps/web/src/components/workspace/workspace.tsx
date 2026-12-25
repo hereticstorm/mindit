@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, Menu, PanelLeft, X } from "lucide-react";
+import { ArrowDown, Menu, PanelLeft, Wallet, X } from "lucide-react";
 import { readServerEvents } from "@/lib/sse-client";
 import { cn } from "@/lib/utils";
 import { AnimatedUsd } from "./animated-usd";
 import { Composer } from "./composer";
+import { CreditsDialog } from "./credits-dialog";
 import { EmptyState } from "./empty-state";
 import { Message } from "./message";
 import { ModeTabs } from "./mode-tabs";
 import { modeConfig, type AspectRatio } from "./modes";
 import { Sidebar } from "./sidebar";
-import type { Capabilities, Mode, UiMessage } from "./types";
+import type { BillingState, Capabilities, Mode, UiMessage } from "./types";
 import { createMessageId, useConversations } from "./use-conversations";
 
 async function readError(response: Response): Promise<string> {
@@ -21,18 +22,6 @@ async function readError(response: Response): Promise<string> {
     return payload.error ?? `request failed (${response.status})`;
   } catch {
     return `request failed (${response.status})`;
-  }
-}
-
-function browserUserId(): string {
-  try {
-    const existing = localStorage.getItem("mindit.userId");
-    if (existing) return existing;
-    const id = `anon-${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
-    localStorage.setItem("mindit.userId", id);
-    return id;
-  } catch {
-    return "anon";
   }
 }
 
@@ -64,12 +53,28 @@ export function Workspace() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showJump, setShowJump] = useState(false);
+  const [billing, setBilling] = useState<BillingState | null>(null);
+  const [creditsOpen, setCreditsOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef(true);
   const requestedModeRef = useRef<Mode | null>(null);
-  const userIdRef = useRef("anon");
+
+  // credit balance + payment config for this browser session (httpOnly cookie identity)
+  const refreshBilling = useCallback(async () => {
+    try {
+      const response = await fetch("/api/billing/me", { cache: "no-store" });
+      if (!response.ok) return;
+      setBilling((await response.json()) as BillingState);
+    } catch {
+      // balance display is non-critical
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshBilling();
+  }, [refreshBilling]);
 
   // capabilities
   useEffect(() => {
@@ -102,7 +107,6 @@ export function Workspace() {
   // sidebar default: open on wide screens, closed on narrow.
   // also supports /chat?mode=image|audio|research deep links.
   useEffect(() => {
-    userIdRef.current = browserUserId();
     if (window.innerWidth < 1024) setSidebarOpen(false);
     const requested = new URLSearchParams(window.location.search).get("mode");
     if (requested === "chat" || requested === "image" || requested === "audio" || requested === "research") {
@@ -309,7 +313,7 @@ export function Workspace() {
           const response = await fetch("/api/chat", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ messages: apiMessages, providerId, model: modelId, modelKey: providerId === "lora" ? modelId : undefined, userId: userIdRef.current }),
+            body: JSON.stringify({ messages: apiMessages, providerId, model: modelId, modelKey: providerId === "lora" ? modelId : undefined }),
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(await readError(response));
@@ -346,7 +350,7 @@ export function Workspace() {
           const response = await fetch("/api/research", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ query: text, providerId, model: modelId, modelKey: providerId === "lora" ? modelId : undefined, userId: userIdRef.current }),
+            body: JSON.stringify({ query: text, providerId, model: modelId, modelKey: providerId === "lora" ? modelId : undefined }),
             signal: controller.signal,
           });
           if (!response.ok) throw new Error(await readError(response));
@@ -393,7 +397,7 @@ export function Workspace() {
         const response = await fetch("/api/images", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt: text, aspectRatio, userId: userIdRef.current }),
+          body: JSON.stringify({ prompt: text, aspectRatio }),
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(await readError(response));
@@ -417,7 +421,7 @@ export function Workspace() {
         const response = await fetch("/api/audio", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text, voice: voice || undefined, userId: userIdRef.current }),
+          body: JSON.stringify({ text, voice: voice || undefined }),
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(await readError(response));
@@ -453,6 +457,7 @@ export function Workspace() {
     } finally {
       setBusy(false);
       if (abortRef.current === controller) abortRef.current = null;
+      void refreshBilling();
     }
   }
 
@@ -487,6 +492,8 @@ export function Workspace() {
         onSelect={selectConversation}
         onNew={newChat}
         onDelete={handleDelete}
+        billing={billing}
+        onAddCredit={() => setCreditsOpen(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -512,7 +519,31 @@ export function Workspace() {
 
           <ModeTabs mode={currentMode} onChange={selectMode} />
 
-          <div className="flex flex-1 items-center justify-end">
+          <div className="flex flex-1 items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCreditsOpen(true)}
+              title="credit balance · add USDC credit"
+              className="flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 font-mono text-[10px] transition-colors duration-300 hover:border-brand/30 hover:bg-brand/[0.06]"
+            >
+              <Wallet className="hidden size-3 text-brand-soft sm:block" />
+              <span
+                className={cn(
+                  "tabular-nums",
+                  billing === null
+                    ? "text-muted-foreground/40"
+                    : billing.balanceMicros <= 0
+                      ? "text-amber-200"
+                      : "text-foreground/80",
+                )}
+              >
+                {billing === null
+                  ? "…"
+                  : billing.balanceMicros % 1_000_000 === 0
+                    ? `$${(billing.balanceMicros / 1_000_000).toFixed(2)}`
+                    : `$${(billing.balanceMicros / 1_000_000).toFixed(4)}`}
+              </span>
+            </button>
             <div
               title="estimated cost for everything in this browser"
               className="flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 font-mono text-[10px] transition-colors duration-300 hover:border-white/[0.12]"
@@ -617,6 +648,13 @@ export function Workspace() {
           </div>
         </main>
       </div>
+
+      <CreditsDialog
+        open={creditsOpen}
+        onClose={() => setCreditsOpen(false)}
+        billing={billing}
+        onRefresh={refreshBilling}
+      />
     </div>
   );
 }

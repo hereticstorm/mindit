@@ -50,11 +50,22 @@ export class PollinationsImageProvider implements ImageProvider {
     });
 
     if (!response.ok) {
-      throw new ImageProviderError(
-        `pollinations returned ${response.status}`,
-        this.id,
-        response.status,
-      );
+      // pollinations answers with JSON errors, e.g. the keyless free tier limit:
+      // { status: 402, error: { code: "FREE_LIMIT", message: "Free limit reached: 1 image every 45 seconds per network..." } }
+      let detail = "";
+      try {
+        const body = (await response.json()) as { error?: { code?: string; message?: string } | string; message?: string };
+        detail = typeof body.error === "string" ? body.error : body.error?.message ?? body.message ?? "";
+      } catch {
+        // non-json error body
+      }
+      const freeLimit = response.status === 402 && /limit|free/i.test(detail);
+      const message = freeLimit
+        ? "pollinations free tier allows 1 image every 45s per network — add POLLINATIONS_API_KEY or switch MINDIT_IMAGE_PROVIDER (cloudflare, huggingface, replicate, fal, together, comfyui)"
+        : detail
+          ? `pollinations: ${detail.slice(0, 160)}`
+          : `pollinations returned ${response.status}`;
+      throw new ImageProviderError(message, this.id, response.status);
     }
 
     const mimeType = (response.headers.get("content-type") ?? "image/jpeg").split(";")[0]!.trim();

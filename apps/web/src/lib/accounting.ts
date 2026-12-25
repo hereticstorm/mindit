@@ -2,20 +2,25 @@ import { usdToMicros, userAccount } from "@mindit/ledger";
 import type { MinditNetwork } from "@mindit/network";
 
 /**
- * Real inference accounting on top of the (simulated) ledger.
+ * Inference accounting on top of the double-entry ledger.
  *
  * Every provider-backed request books:
  *   - provider cost  (debit treasury / credit provider_cost) at the estimated provider price
  *   - user charge    (debit user / credit treasury + optional creator share) at provider price * (1 + markup)
  *
- * a new browser user gets one simulated $1 trial credit (idempotent key `trial:<userId>`).
- * no real funds move; settlement onto Solana is still phase 3.
+ * Users are identified by an httpOnly session cookie (`lib/session.ts`), never
+ * by a client-supplied id. A new session gets one trial credit
+ * (MINDIT_TRIAL_CREDIT_USD, default 1, set 0 to disable). Real USDC top-ups
+ * credit the same ledger balance (`lib/billing.ts` -> TopUpService): 1 USDC =
+ * 1_000_000 micro-USD. Usage itself is still booked in the ledger, not settled
+ * per-request on-chain.
  */
 
 const CREATOR_SHARE_BPS = 2000;
 
 export function trialCreditMicros(): number {
-  return usdToMicros(Number(process.env.MINDIT_TRIAL_CREDIT_USD ?? 1));
+  const usd = Number(process.env.MINDIT_TRIAL_CREDIT_USD ?? 1);
+  return Number.isFinite(usd) && usd > 0 ? usdToMicros(usd) : 0;
 }
 
 export function markupBps(): number {
@@ -33,22 +38,51 @@ export function userChargeMicros(providerCostMicros: number): number {
   return Math.max(1, Math.round(providerCostMicros * (1 + markupBps() / 10_000)));
 }
 
-/** one simulated trial credit per user id. returns the current balance. */
+/** one trial credit per session user id (disabled when MINDIT_TRIAL_CREDIT_USD=0). returns the current balance. */
 export function ensureTrialCredit(network: MinditNetwork, userId: string): number {
   const account = userAccount(userId);
+  const trial = trialCreditMicros();
+  if (trial <= 0) return network.ledger.balanceOf(account);
   const balance = network.ledger.balanceOf(account);
-  if (balance >= usdToMicros(0.25)) return balance;
+  if (balance >= Math.min(usdToMicros(0.25), trial)) return balance;
   try {
     network.ledger.topUp({
       userId,
-      amountMicros: trialCreditMicros(),
+      amountMicros: trial,
       idempotencyKey: `trial:${userId}`,
-      description: `simulated trial credit for ${userId}`,
+      description: `trial credit for ${userId}`,
     });
   } catch {
     // trial already used (idempotent) or over keeper limits
   }
   return network.ledger.balanceOf(account);
+}
+
+export interface CreditCheck {
+  ok: boolean;
+  balanceMicros: number;
+  requiredMicros: number;
+}
+
+/**
+ * Pre-flight check before spending provider money: applies the trial credit if
+ * eligible and verifies the session has enough credit for the request's reserve.
+ * `requiredMicros` is 0 for free providers (local ollama, demo backends).
+ */
+export function ensureCreditFor(network: MinditNetwork, userId: string, requiredMicros: number): CreditCheck {
+  const balanceMicros = ensureTrialCredit(network, userId);
+  const required = Math.max(0, Math.ceil(requiredMicros));
+  return { ok: balanceMicros >= required, balanceMicros, requiredMicros: required };
+}
+
+/** JSON body for HTTP 402 responses when the session is out of credit. */
+export function insufficientCreditBody(check: CreditCheck) {
+  return {
+    error: "you're out of credit — add USDC credit to keep going.",
+    code: "insufficient_credit",
+    balanceMicros: check.balanceMicros,
+    requiredMicros: check.requiredMicros,
+  };
 }
 
 export interface InferenceUsageInput {

@@ -1,5 +1,6 @@
 import { OpenAICompatibleProvider, type LLMProvider, type TokenUsage } from "@mindit/llm-providers";
 import { usdToMicros } from "@mindit/ledger";
+import { userChargeMicros } from "./accounting";
 import { getNetwork } from "./network";
 import { estimateCost } from "./pricing";
 import { buildRegistry, defaultProviderId } from "./providers";
@@ -90,4 +91,18 @@ export function providerCostMicrosFor(providerId: string, usage?: TokenUsage): n
   if (providerId === "ollama" || providerId === "demo") return 0;
   if (providerId === "lora") return usdToMicros(Number(process.env.MINDIT_LORA_REQUEST_PRICE_USD ?? 0.001));
   return usdToMicros(estimateCost(usage));
+}
+
+/**
+ * Minimum credit a request needs up-front (micro-USD) so an empty balance cannot
+ * stream a paid answer for free. Free providers (ollama, demo) need nothing;
+ * lora is priced per request; hosted LLMs reserve the estimated charge for the
+ * prompt + a configurable output allowance (actual usage is charged at the end).
+ */
+export function chatReserveMicros(providerId: string, promptChars: number): number {
+  if (providerId === "ollama" || providerId === "demo") return 0;
+  if (providerId === "lora") return userChargeMicros(providerCostMicrosFor("lora"));
+  const inputTokens = Math.ceil(Math.max(0, promptChars) / 4);
+  const outputTokens = Number(process.env.MINDIT_CHAT_RESERVE_OUTPUT_TOKENS ?? 800);
+  return Math.max(1, userChargeMicros(usdToMicros(estimateCost({ inputTokens, outputTokens }))));
 }

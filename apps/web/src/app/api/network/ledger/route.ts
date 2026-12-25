@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { errorResponse, network, num, readBody, str } from "@/lib/api-helpers";
+import { labWriteBlocked } from "@/lib/lab-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const blocked = labWriteBlocked();
+  if (blocked) return blocked;
   try {
     const body = await readBody(request);
     const action = str(body, "action");

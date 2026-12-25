@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { microsToUsd } from "@mindit/ledger";
-import { recordInferenceUsage } from "@/lib/accounting";
-import { providerCostMicrosFor, resolveInferenceProvider } from "@/lib/inference";
+import { ensureCreditFor, insufficientCreditBody, recordInferenceUsage } from "@/lib/accounting";
+import { chatReserveMicros, providerCostMicrosFor, resolveInferenceProvider } from "@/lib/inference";
 import { moderateInput } from "@/lib/moderation";
-import { checkRateLimit, clientKey } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getNetwork } from "@/lib/network";
+import { sessionUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,8 +37,9 @@ const SYSTEM_PROMPT =
   "use markdown when it helps. never invent wallet addresses, prices, or transaction details.";
 
 export async function POST(request: Request) {
+  const userId = await sessionUserId();
   const rateLimit = checkRateLimit(
-    `chat:${clientKey(request)}`,
+    `chat:${userId}`,
     Number(process.env.MINDIT_RATE_LIMIT_PER_MINUTE ?? 30),
   );
   if (!rateLimit.ok) {
@@ -79,6 +81,11 @@ export async function POST(request: Request) {
   });
   if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
   const { provider, providerId, model: requestedModel, modelKey: attributionModelKey } = resolved.value;
+
+  // pre-flight credit check: paid providers need enough credit for the request reserve
+  const promptChars = parsed.data.messages.reduce((sum, message) => sum + message.content.length, 0);
+  const credit = ensureCreditFor(getNetwork(), userId, chatReserveMicros(providerId, promptChars));
+  if (!credit.ok) return NextResponse.json(insufficientCreditBody(credit), { status: 402 });
   const requestId = crypto.randomUUID();
 
   const abort = new AbortController();
@@ -109,7 +116,7 @@ export async function POST(request: Request) {
             let ledgerReason: string | undefined;
             if (providerCostMicros > 0) {
               const usage = recordInferenceUsage(getNetwork(), {
-                userId: parsed.data.userId,
+                userId,
                 kind: "chat",
                 provider: provider.id,
                 providerCostMicros,
