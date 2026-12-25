@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
   ArrowLeft,
@@ -75,6 +76,7 @@ export function RookeryWorld() {
   const [recordingFormat, setRecordingFormat] = useState<"16:9" | "9:16" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const reduce = useReducedMotion();
 
   const refresh = useCallback(async () => {
     try {
@@ -216,6 +218,24 @@ export function RookeryWorld() {
       }
     };
   }, []);
+
+  // escape closes the inspector first, then exits cinematic mode
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const target = event.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (selection) {
+        setSelection(null);
+        sceneRef.current?.setSelection(null);
+        return;
+      }
+      if (cinematic) exitCinematic();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection, cinematic]);
 
   function toggleSound() {
     if (audioRef.current) {
@@ -427,11 +447,41 @@ export function RookeryWorld() {
     <div className="relative h-dvh w-full overflow-hidden bg-[#060912] text-foreground">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing" aria-label="Rookery 3D map of the Mindit network" />
 
+      {/* initial loading state */}
+      <AnimatePresence>
+        {loading && !state && (
+          <motion.div
+            key="loading"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.4, ease: "easeOut" } }}
+            className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#060912]/90 backdrop-blur-sm"
+          >
+            <div className="relative flex size-16 items-center justify-center">
+              <span className="absolute inset-0 animate-spin-slow rounded-full border border-dashed border-brand/30" />
+              <span className="absolute inset-2 rounded-full border border-brand/15" />
+              <Sparkles className="size-5 animate-pulse-soft text-brand" />
+            </div>
+            <div className="text-center">
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-brand-soft/80">
+                charting the archipelago
+              </p>
+              <p className="mt-1.5 text-[11px] text-muted-foreground/60">
+                reading real network state…
+              </p>
+            </div>
+            <div className="h-0.5 w-36 overflow-hidden rounded-full bg-white/[0.06]">
+              <div className="h-full w-1/3 animate-loading-bar rounded-full bg-gradient-to-r from-transparent via-brand to-transparent" />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* header */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 p-4 sm:p-5">
         <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-[#080b14]/70 px-3.5 py-2 backdrop-blur-xl">
-          <Link href="/" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-            <Sparkles className="size-3.5 text-brand" />
+          <Link href="/" className="group flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+            <Sparkles className="size-3.5 text-brand transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110" />
             mindit<span className="text-brand">.</span>
             <span className="ml-1 font-mono text-[9px] uppercase tracking-[0.22em] text-brand-soft/80">rookery</span>
           </Link>
@@ -500,19 +550,45 @@ export function RookeryWorld() {
 
       {/* search + legend */}
       <div className="pointer-events-none absolute left-4 top-20 z-20 flex flex-col gap-2 sm:left-5 sm:top-[76px]">
-        <form onSubmit={searchSubmit} className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#080b14]/70 px-3 py-1.5 backdrop-blur-xl">
+        <form
+          onSubmit={searchSubmit}
+          className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#080b14]/70 px-3 py-1.5 backdrop-blur-xl transition-colors focus-within:border-brand/35"
+        >
           <Search className="size-3.5 text-muted-foreground/60" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
             placeholder="find an agent, model or island…"
             aria-label="search settlements"
             className="w-52 bg-transparent text-[11.5px] outline-none placeholder:text-muted-foreground/40"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="clear search"
+              className="animate-fade-in rounded-full p-0.5 text-muted-foreground/50 transition-colors hover:text-foreground"
+            >
+              <X className="size-3" />
+            </button>
+          )}
         </form>
         {state && !empty && (
           <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-white/[0.06] bg-[#080b14]/60 px-3 py-1.5 font-mono text-[9px] text-muted-foreground/65 backdrop-blur-xl">
-            <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-mint" /> live</span>
+            <span className="inline-flex items-center gap-1">
+              <span className="relative flex size-1.5">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-mint opacity-50" />
+                <span className="relative inline-flex size-1.5 rounded-full bg-mint" />
+              </span>
+              live
+            </span>
             <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-amber-300" /> simulated</span>
             <span>{state.world.islands.length} islands · {state.world.settlements.length} settlements · {state.activity.length} events</span>
           </div>
@@ -520,22 +596,31 @@ export function RookeryWorld() {
       </div>
 
       {/* error / toast */}
-      {(error || toast) && (
-        <div className="pointer-events-none absolute inset-x-0 top-32 z-30 flex justify-center px-4">
-          <div className={cn("pointer-events-auto flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] backdrop-blur-xl", error ? "border-red-400/25 bg-red-500/10 text-red-200" : "border-white/[0.09] bg-[#0b0e18]/85 text-muted-foreground")}>
-            <CircleDot className="size-3 opacity-70" />
-            {error ?? toast}
-            <button type="button" onClick={() => { setError(null); setToast(null); }} aria-label="dismiss">
-              <X className="size-3" />
-            </button>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {(error || toast) && (
+          <motion.div
+            key="notice"
+            initial={reduce ? false : { opacity: 0, y: -8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ type: "spring", stiffness: 480, damping: 34 }}
+            className="pointer-events-none absolute inset-x-0 top-32 z-30 flex justify-center px-4"
+          >
+            <div className={cn("pointer-events-auto flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] backdrop-blur-xl", error ? "border-red-400/25 bg-red-500/10 text-red-200" : "border-white/[0.09] bg-[#0b0e18]/85 text-muted-foreground")}>
+              <CircleDot className="size-3 opacity-70" />
+              {error ?? toast}
+              <button type="button" onClick={() => { setError(null); setToast(null); }} aria-label="dismiss" className="opacity-70 transition-opacity hover:opacity-100">
+                <X className="size-3" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* empty state */}
       {empty && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-3xl border border-white/[0.08] bg-[#0a0d17]/90 p-7 text-center shadow-2xl">
+          <div className="w-full max-w-md animate-fade-up rounded-3xl border border-white/[0.08] bg-[#0a0d17]/90 p-7 text-center shadow-2xl">
             <Compass className="mx-auto size-7 text-brand" />
             <h1 className="mt-4 text-xl font-semibold tracking-tight">the archipelago is empty</h1>
             <p className="mt-2 text-[12.5px] leading-5 text-muted-foreground">
@@ -547,7 +632,7 @@ export function RookeryWorld() {
               type="button"
               onClick={() => void runDemo()}
               disabled={busy !== null}
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] px-5 text-[12px] font-medium text-white shadow-[0_8px_28px_-8px_rgba(124,92,255,0.7)] transition hover:brightness-110 disabled:opacity-50"
+              className="btn-sheen mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] px-5 text-[12px] font-medium text-white shadow-[0_8px_28px_-8px_rgba(124,92,255,0.7)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
             >
               {busy === "demo" ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
               run the demo & settle the islands
@@ -571,7 +656,7 @@ export function RookeryWorld() {
       {/* cinematic HUD */}
       {cinematic && (
         <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-4">
-          <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-white/[0.08] bg-[#080b14]/80 p-3 backdrop-blur-xl">
+          <div className="pointer-events-auto w-full max-w-xl animate-fade-up rounded-2xl border border-white/[0.08] bg-[#080b14]/80 p-3 backdrop-blur-xl">
             <div className="flex items-center gap-3">
               <Film className="size-4 shrink-0 text-brand" />
               <div className="min-w-0 flex-1">
@@ -611,9 +696,10 @@ export function RookeryWorld() {
         </div>
       )}
 
-      {/* inspector */}
+      {/* inspector — keyed so switching settlements replays the enter animation */}
       {selection && !cinematic && state && (
         <Inspector
+          key={selection.id}
           selection={selection}
           state={state}
           settlementsById={settlementsById}
@@ -644,7 +730,7 @@ export function RookeryWorld() {
           <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-white/[0.06] bg-[#080b14]/55 px-3 py-1.5 font-mono text-[9px] text-muted-foreground/55 backdrop-blur-xl">
             <span className="hidden items-center gap-1 sm:inline-flex"><Compass className="size-3" /> drag orbit · shift/right-drag pan · scroll zoom · click a settlement</span>
             {stats && (
-              <span>
+              <span className="tabular-nums">
                 {stats.fps.toFixed(0)} fps · {stats.drawCalls} calls · {stats.triangles.toLocaleString()} tris · {stats.vegetationInstances} plants
               </span>
             )}
@@ -684,6 +770,7 @@ function Inspector({
 }) {
   const settlement = selection.kind === "settlement" ? settlementsById.get(selection.id) : undefined;
   const island = selection.kind === "island" ? islandById.get(selection.id) : settlement ? islandById.get(settlement.islandId) : undefined;
+  const reduce = useReducedMotion();
   const [taskTitle, setTaskTitle] = useState("summarise the latest dataset v2 changes");
   const [taskKind, setTaskKind] = useState<"inference" | "maintenance" | "contribution">("inference");
 
@@ -704,7 +791,12 @@ function Inspector({
     .slice(0, 6);
 
   return (
-    <aside className="absolute right-3 top-16 z-30 flex max-h-[calc(100dvh-90px)] w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#080b14]/95 shadow-[0_30px_90px_-30px_rgba(0,0,0,1)] backdrop-blur-xl sm:right-5 sm:top-20">
+    <motion.aside
+      initial={reduce ? false : { opacity: 0, x: 26, scale: 0.985 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 460, damping: 40 }}
+      className="absolute right-3 top-16 z-30 flex max-h-[calc(100dvh-90px)] w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#080b14]/95 shadow-[0_30px_90px_-30px_rgba(0,0,0,1)] backdrop-blur-xl sm:right-5 sm:top-20"
+    >
       <div className="flex items-start gap-2 border-b border-white/[0.06] px-4 py-3.5">
         <div className="min-w-0 flex-1">
           <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-brand-soft/70">
@@ -713,12 +805,12 @@ function Inspector({
           <h2 className="mt-0.5 truncate text-[15px] font-semibold tracking-tight">{settlement?.name ?? island?.name ?? selection.id}</h2>
           <p className="truncate font-mono text-[9.5px] text-muted-foreground/45">{selection.id}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="close inspector" className="rounded-full p-1.5 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+        <button type="button" onClick={onClose} aria-label="close inspector (esc)" title="close (esc)" className="rounded-full p-1.5 text-muted-foreground transition-all hover:bg-white/[0.06] hover:text-foreground active:scale-90">
           <X className="size-3.5" />
         </button>
       </div>
 
-      <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-[11.5px]">
+      <div key={selection.id} className="scrollbar-thin min-h-0 flex-1 animate-fade-in space-y-4 overflow-y-auto p-4 text-[11.5px]">
         {/* island */}
         {island && (
           <section>
@@ -898,7 +990,7 @@ function Inspector({
           </ul>
         </section>
       </div>
-    </aside>
+    </motion.aside>
   );
 }
 
