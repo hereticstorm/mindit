@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, FilePlus2, GitCompare, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { DatasetComparison, NetworkSnapshot } from "@mindit/network";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 
 type Collections = NetworkSnapshot["collections"];
@@ -463,8 +464,9 @@ export function KnowledgePanel({
                     <div key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/[0.05] bg-black/20 px-3 py-2.5 text-[11.5px]">
                       <span className="rounded-full border border-white/[0.08] px-2 py-0.5 font-mono text-[10px] text-foreground/80">v{version.number}</span>
                       <span className="text-muted-foreground/70">{version.recordCount} records</span>
-                      <span className="font-mono text-[10px] text-muted-foreground/45">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground/45">
                         records root {version.recordsHash.slice(0, 14)}…
+                        <CopyButton value={version.recordsHash} label="records root" toastMessage="records root copied" className="size-4" />
                       </span>
                       <a
                         href={`/api/network/collections?collectionId=${selected.id}&versionId=${version.id}`}
@@ -472,8 +474,11 @@ export function KnowledgePanel({
                       >
                         export
                       </a>
-                      <span className="w-full truncate font-mono text-[9.5px] text-muted-foreground/35" title={version.manifestCid}>
-                        manifest {version.manifestCid}
+                      <span className="flex w-full min-w-0 items-center gap-1 font-mono text-[9.5px] text-muted-foreground/35">
+                        <span className="min-w-0 truncate" title={version.manifestCid}>
+                          manifest {version.manifestCid}
+                        </span>
+                        <CopyButton value={version.manifestCid} label="manifest cid" toastMessage="manifest cid copied" className="size-4" />
                       </span>
                       {version.note && <span className="w-full text-[10.5px] text-muted-foreground/55">“{version.note}”</span>}
                     </div>

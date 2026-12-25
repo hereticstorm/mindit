@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, CircleCheck, CircleX, Inbox, Send, ShieldCheck } from "lucide-react";
 import type { Contribution, NetworkSnapshot } from "@mindit/network";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 
 // kept local (not imported from @mindit/network) so the client bundle never
@@ -270,6 +271,14 @@ function ContributionCard({
           included in v{contribution.includedIn.versionNumber} · record {contribution.includedIn.recordId} · simulated reward $
           {((contribution.rewardMicros ?? 0) / 1_000_000).toFixed(2)}
           {contribution.chainSignature ? ` · attestation ${contribution.chainSignature.slice(0, 10)}…` : ""}
+          {contribution.chainSignature && (
+            <CopyButton
+              value={contribution.chainSignature}
+              label="attestation signature"
+              toastMessage="attestation signature copied"
+              className="size-4"
+            />
+          )}
         </p>
       )}
 

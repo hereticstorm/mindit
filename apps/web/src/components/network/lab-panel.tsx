@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BadgeCheck, CirclePlay, FlaskConical, Info, TriangleAlert } from "lucide-react";
 import type { ExperimentRun, NetworkSnapshot } from "@mindit/network";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 
 const METHODS = ["tiny-lm", "lora", "qlora", "simulated"] as const;
@@ -361,7 +362,10 @@ export function LabPanel({
               {model && (
                 <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-black/20 px-3.5 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-mono text-[11px] text-foreground/80">{model.key}</p>
+                    <p className="flex items-center gap-1 font-mono text-[11px] text-foreground/80">
+                      <span className="min-w-0 truncate">{model.key}</span>
+                      <CopyButton value={model.key} label="model key" toastMessage="model key copied" className="size-4" />
+                    </p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground/50">
                       child of {model.parentKey} · {model.verification.status}
                       {model.evaluation?.improved ? " · eval improved" : ""}
@@ -386,7 +390,12 @@ export function LabPanel({
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[9.5px] text-muted-foreground/40">
                 <span>cost {usd(run.costMicros)}</span>
                 <span>{run.artifactCids.length} artifacts</span>
-                {run.manifestCid && <span title={run.manifestCid}>manifest {run.manifestCid.slice(7, 23)}…</span>}
+                {run.manifestCid && (
+                  <span className="inline-flex items-center gap-1" title={run.manifestCid}>
+                    manifest {run.manifestCid.slice(7, 23)}…
+                    <CopyButton value={run.manifestCid} label="manifest cid" toastMessage="manifest cid copied" className="size-4" />
+                  </span>
+                )}
               </div>
 
               <details className="mt-3">
