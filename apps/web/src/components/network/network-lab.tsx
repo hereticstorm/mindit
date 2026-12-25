@@ -19,6 +19,8 @@ import {
   X,
 } from "lucide-react";
 import type { NetworkSnapshot } from "@mindit/network";
+import { CountUp } from "@/components/ui/count-up";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { cn } from "@/lib/utils";
 import { ContributionsPanel } from "./contributions-panel";
 import { KnowledgePanel } from "./knowledge-panel";
@@ -53,6 +55,7 @@ export function NetworkLab() {
   const [snapshot, setSnapshot] = useState<NetworkSnapshot | null>(null);
   const [tab, setTab] = useState<Tab>("lineage");
   const [busy, setBusy] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [steps, setSteps] = useState<string[] | null>(null);
 
@@ -61,6 +64,18 @@ export function NetworkLab() {
     if (!response.ok) throw new Error(`could not load network state (${response.status})`);
     setSnapshot((await response.json()) as NetworkSnapshot);
   }, []);
+
+  const manualRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "refresh failed");
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
 
   useEffect(() => {
     refresh().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "could not load network state"));
@@ -145,10 +160,17 @@ export function NetworkLab() {
             <button
               type="button"
               aria-label="refresh"
-              onClick={() => void refresh().catch(() => setError("refresh failed"))}
-              className="flex size-8 items-center justify-center rounded-full border border-white/[0.07] text-muted-foreground transition-colors hover:border-white/[0.14] hover:text-foreground"
+              title="refresh state"
+              disabled={refreshing}
+              onClick={() => void manualRefresh()}
+              className="group flex size-8 items-center justify-center rounded-full border border-white/[0.07] text-muted-foreground transition-colors hover:border-white/[0.14] hover:text-foreground disabled:opacity-60"
             >
-              <RefreshCw className="size-3.5" />
+              <RefreshCw
+                className={cn(
+                  "size-3.5 transition-transform duration-300",
+                  refreshing ? "animate-spin" : "group-hover:rotate-90",
+                )}
+              />
             </button>
             <button
               type="button"
@@ -176,20 +198,57 @@ export function NetworkLab() {
           </div>
           {stats && (
             <div className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-[10px] text-muted-foreground/60">
-              <Stat label="models" value={`${stats.verifiedModels}/${stats.models} verified`} />
-              <Stat label="knowledge" value={`${stats.collections} col · ${stats.records} rec · ${stats.datasetVersions} ver`} />
-              <Stat label="runs" value={`${stats.experimentRuns} · ${stats.experimentSpecs} specs`} />
-              <Stat label="contributions" value={`${stats.contributions}`} />
-              <Stat label="vault" value={`${stats.artifacts} art · ${formatBytes(stats.vaultBytes)}`} />
+              <Stat
+                label="models"
+                value={
+                  <>
+                    <CountUp value={stats.verifiedModels} />/{stats.models} verified
+                  </>
+                }
+              />
+              <Stat
+                label="knowledge"
+                value={
+                  <>
+                    <CountUp value={stats.collections} /> col · <CountUp value={stats.records} /> rec ·{" "}
+                    <CountUp value={stats.datasetVersions} /> ver
+                  </>
+                }
+              />
+              <Stat
+                label="runs"
+                value={
+                  <>
+                    <CountUp value={stats.experimentRuns} /> · {stats.experimentSpecs} specs
+                  </>
+                }
+              />
+              <Stat label="contributions" value={<CountUp value={stats.contributions} />} />
+              <Stat
+                label="vault"
+                value={
+                  <>
+                    <CountUp value={stats.artifacts} /> art · {formatBytes(stats.vaultBytes)}
+                  </>
+                }
+              />
               <Stat
                 label="chain"
                 value={
                   <span className={snapshot?.chain.log.ok ? "text-mint/85" : "text-red-300"}>
-                    {stats.chainEvents} ev · {snapshot?.chain.log.ok ? "log ok" : "log broken"}
+                    <CountUp value={stats.chainEvents} /> ev ·{" "}
+                    {snapshot?.chain.log.ok ? "log ok" : "log broken"}
                   </span>
                 }
               />
-              <Stat label="ledger" value={`${stats.ledgerTransactions} tx · simulated`} />
+              <Stat
+                label="ledger"
+                value={
+                  <>
+                    <CountUp value={stats.ledgerTransactions} /> tx · simulated
+                  </>
+                }
+              />
               <Stat
                 label="real lora"
                 value={
@@ -252,10 +311,18 @@ export function NetworkLab() {
                 </div>
                 <ol className="mt-3 grid gap-x-6 gap-y-1.5 text-[11.5px] leading-5 text-muted-foreground/80 sm:grid-cols-2">
                   {steps.map((step, index) => (
-                    <li key={index} className="flex gap-2">
-                      <span className="mt-px shrink-0 font-mono text-[10px] text-muted-foreground/40">{String(index + 1).padStart(2, "0")}</span>
+                    <motion.li
+                      key={index}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.04 * index, duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                      className="flex gap-2"
+                    >
+                      <span className="mt-px shrink-0 font-mono text-[10px] text-muted-foreground/40">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
                       <span className="min-w-0 break-words">{step}</span>
-                    </li>
+                    </motion.li>
                   ))}
                 </ol>
               </div>
@@ -264,7 +331,7 @@ export function NetworkLab() {
         </AnimatePresence>
 
         {empty && (
-          <div className="mt-6 flex flex-col items-start gap-3 rounded-2xl border border-brand/20 bg-gradient-to-b from-brand/[0.08] to-transparent p-6 sm:flex-row sm:items-center">
+          <SpotlightCard className="mt-6 flex flex-col items-start gap-3 rounded-2xl border border-brand/20 bg-gradient-to-b from-brand/[0.08] to-transparent p-6 transition-colors hover:border-brand/35 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-medium">nothing here yet — start with the full journey.</p>
               <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">
@@ -278,12 +345,12 @@ export function NetworkLab() {
               type="button"
               onClick={() => void runDemo()}
               disabled={busy !== null}
-              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] px-5 text-[12px] font-medium text-white shadow-[0_8px_30px_-8px_rgba(124,92,255,0.7)] transition hover:brightness-110 disabled:opacity-50"
+              className="btn-sheen inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] px-5 text-[12px] font-medium text-white shadow-[0_8px_30px_-8px_rgba(124,92,255,0.7)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
             >
               {busy === "demo" ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
               run the 12-step demo
             </button>
-          </div>
+          </SpotlightCard>
         )}
 
         <div className="mt-5 flex items-center justify-between gap-3">
@@ -295,11 +362,12 @@ export function NetworkLab() {
             {TABS.map((item) => {
               const active = item.id === tab;
               return (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  whileTap={{ scale: 0.95 }}
                   onClick={() => setTab(item.id)}
                   className={cn(
                     "relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors sm:px-3.5",
@@ -313,9 +381,14 @@ export function NetworkLab() {
                       transition={{ type: "spring", stiffness: 520, damping: 38 }}
                     />
                   )}
-                  <item.icon className={cn("relative size-3.5", active && "text-brand")} />
+                  <item.icon
+                    className={cn(
+                      "relative size-3.5 transition-transform duration-200",
+                      active && "scale-110 text-brand",
+                    )}
+                  />
                   <span className="relative">{item.label}</span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -328,8 +401,22 @@ export function NetworkLab() {
 
         <div className="mt-5">
           {!snapshot ? (
-            <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/[0.07] p-16 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> loading network state…
+            <div className="space-y-4" aria-busy="true" aria-label="loading network state">
+              <div className="flex flex-wrap gap-2">
+                {[132, 196, 168, 118, 154, 166, 148].map((width, index) => (
+                  <div
+                    key={index}
+                    className="skeleton h-6 rounded-full"
+                    style={{ width, animationDelay: `${index * 90}ms` }}
+                  />
+                ))}
+              </div>
+              <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
+                <div className="skeleton h-72 rounded-2xl" style={{ animationDelay: "120ms" }} />
+                <div className="skeleton h-72 rounded-2xl" style={{ animationDelay: "220ms" }} />
+              </div>
+              <div className="skeleton h-36 rounded-2xl" style={{ animationDelay: "320ms" }} />
+              <span className="sr-only">loading network state…</span>
             </div>
           ) : (
             <AnimatePresence mode="wait" initial={false}>
