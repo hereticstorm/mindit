@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api-helpers";
 import { getBilling, publicIntent } from "@/lib/billing";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { sessionUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -16,6 +17,13 @@ const bodySchema = z.object({ amountUsd: z.number().positive().max(100_000) });
  * on-chain by GET /api/billing/intents/[id].
  */
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(`billing:${clientKey(request)}`, 30);
+  if (!rateLimit.ok) {
+    return NextResponse.json(
+      { error: "slow down a little. try again in a few seconds." },
+      { status: 429, headers: { "retry-after": String(rateLimit.retryAfterSeconds) } },
+    );
+  }
   const userId = await sessionUserId();
   const billing = getBilling();
   if (!billing) {

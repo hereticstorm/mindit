@@ -6,7 +6,7 @@ import { ensureCreditFor, insufficientCreditBody, recordInferenceUsage, userChar
 import { getImageProvider, isDemoImageProvider } from "@/lib/image-provider";
 import { moderateInput } from "@/lib/moderation";
 import { estimateImageCost } from "@/lib/pricing";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { getNetwork } from "@/lib/network";
 import { sessionUserId } from "@/lib/session";
 
@@ -22,8 +22,9 @@ const bodySchema = z.object({
 
 export async function POST(request: Request) {
   const userId = await sessionUserId();
+  // rate-limit by IP (abuse/cost guard) — session id alone is bypassable by cookie-less bots
   const rateLimit = checkRateLimit(
-    `image:${userId}`,
+    `image:${clientKey(request)}`,
     Number(process.env.MINDIT_RATE_LIMIT_PER_MINUTE ?? 30),
   );
   if (!rateLimit.ok) {

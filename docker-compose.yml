@@ -2,6 +2,8 @@ name: mindit
 
 services:
   web:
+    # local dev stack (hot reload). for a public deploy use the Dockerfile `prod` stage
+    # or `pnpm build && pnpm --filter @mindit/web start` behind https (see docs/guides/run-locally.md).
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -40,6 +42,20 @@ services:
       MINDIT_TREASURY_WALLET: ${MINDIT_TREASURY_WALLET:-}
       MINDIT_ENABLE_MAINNET: ${MINDIT_ENABLE_MAINNET:-false}
       MINDIT_MAX_TOPUP_USDC: ${MINDIT_MAX_TOPUP_USDC:-50}
+      MINDIT_USDC_MIN_TOPUP_USD: ${MINDIT_USDC_MIN_TOPUP_USD:-1}
+      MINDIT_PAYMENT_TTL_SECONDS: ${MINDIT_PAYMENT_TTL_SECONDS:-900}
+      MINDIT_PAYMENTS_ENABLED: ${MINDIT_PAYMENTS_ENABLED:-}
+      MINDIT_LAB_WRITES: ${MINDIT_LAB_WRITES:-}
+      MINDIT_APP_URL: ${MINDIT_APP_URL:-http://localhost:3000}
+      MINDIT_COOKIE_SECURE: ${MINDIT_COOKIE_SECURE:-}
+      MINDIT_RATE_LIMIT_PER_MINUTE: ${MINDIT_RATE_LIMIT_PER_MINUTE:-30}
+      MINDIT_CHAT_RESERVE_OUTPUT_TOKENS: ${MINDIT_CHAT_RESERVE_OUTPUT_TOKENS:-800}
+      MINDIT_MARKUP_BPS: ${MINDIT_MARKUP_BPS:-3000}
+      MINDIT_PRICE_INPUT_PER_1M_USD: ${MINDIT_PRICE_INPUT_PER_1M_USD:-0.27}
+      MINDIT_PRICE_OUTPUT_PER_1M_USD: ${MINDIT_PRICE_OUTPUT_PER_1M_USD:-1.10}
+      MINDIT_PRICE_IMAGE_USD: ${MINDIT_PRICE_IMAGE_USD:-0.003}
+      MINDIT_PRICE_AUDIO_PER_1K_CHARS_USD: ${MINDIT_PRICE_AUDIO_PER_1K_CHARS_USD:-0.015}
+      MINDIT_LORA_REQUEST_PRICE_USD: ${MINDIT_LORA_REQUEST_PRICE_USD:-0.001}
     volumes:
       - mindit-data:/data
     depends_on:
@@ -53,7 +69,7 @@ services:
   ollama:
     image: ollama/ollama:latest
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
     healthcheck:
@@ -82,7 +98,7 @@ services:
       POSTGRES_PASSWORD: mindit
       POSTGRES_DB: mindit
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
@@ -94,7 +110,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

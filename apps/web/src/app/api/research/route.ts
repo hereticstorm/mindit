@@ -4,7 +4,7 @@ import { microsToUsd } from "@mindit/ledger";
 import { ensureCreditFor, insufficientCreditBody, recordInferenceUsage } from "@/lib/accounting";
 import { chatReserveMicros, providerCostMicrosFor, resolveInferenceProvider } from "@/lib/inference";
 import { moderateInput } from "@/lib/moderation";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { getNetwork } from "@/lib/network";
 import { sessionUserId } from "@/lib/session";
 import { searchWeb } from "@/lib/research";
@@ -25,8 +25,9 @@ const bodySchema = z.object({
 
 export async function POST(request: Request) {
   const userId = await sessionUserId();
+  // rate-limit by IP (abuse/cost guard) — session id alone is bypassable by cookie-less bots
   const rateLimit = checkRateLimit(
-    `research:${userId}`,
+    `research:${clientKey(request)}`,
     Number(process.env.MINDIT_RATE_LIMIT_PER_MINUTE ?? 30),
   );
   if (!rateLimit.ok) {

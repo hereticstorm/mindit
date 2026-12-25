@@ -6,7 +6,7 @@ import { ensureCreditFor, insufficientCreditBody, recordInferenceUsage, userChar
 import { getAudioProvider, isDemoAudioProvider } from "@/lib/audio-provider";
 import { moderateInput } from "@/lib/moderation";
 import { estimateAudioCost } from "@/lib/pricing";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { getNetwork } from "@/lib/network";
 import { sessionUserId } from "@/lib/session";
 
@@ -22,8 +22,9 @@ const bodySchema = z.object({
 
 export async function POST(request: Request) {
   const userId = await sessionUserId();
+  // rate-limit by IP (abuse/cost guard) — session id alone is bypassable by cookie-less bots
   const rateLimit = checkRateLimit(
-    `audio:${userId}`,
+    `audio:${clientKey(request)}`,
     Number(process.env.MINDIT_RATE_LIMIT_PER_MINUTE ?? 30),
   );
   if (!rateLimit.ok) {
