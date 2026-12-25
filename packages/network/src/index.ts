@@ -6,6 +6,7 @@ export * from "./huggingface";
 export * from "./anchor-chain";
 export * from "./store";
 export * from "./chain";
+export * from "./receipts";
 export * from "./genome";
 export * from "./datasets";
 export * from "./trainer";

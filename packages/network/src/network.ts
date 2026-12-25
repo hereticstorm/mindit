@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Ledger, usdToMicros, type LedgerSnapshot } from "@mindit/ledger";
+import { Ledger, usdToMicros, type LedgerSnapshot, type LedgerTransaction, type SettlementBatch } from "@mindit/ledger";
 import { Vault, remoteAdaptersFromEnv, type ArtifactMeta, type RemoteVaultAdapter, type VaultUsage } from "@mindit/vault";
 import {
   LocalChainRegistry,
@@ -11,6 +11,17 @@ import {
   type Contribution,
   type SubmitContributionInput,
 } from "./contributions";
+import {
+  agentPolicyPda,
+  agentTaskPda,
+  attestationPda,
+  batchPda,
+  settlementHeadPda,
+  type AnchorChainClient,
+  type AnchorMirrorRecord,
+  type AnchorSettlementBatch,
+} from "./anchor-chain";
+import { batchReceipts, verifyReceiptProof, type BatchReceipt, type MerkleProof, type UsageReceipt } from "./receipts";
 import {
   DatasetStudio,
   type Collection,
@@ -35,12 +46,12 @@ import {
   type RegisterModelInput,
 } from "./genome";
 import { fetchHuggingFaceModel, hfCreateRepo, hfUploadFile, type HfModelInfo } from "./huggingface";
-import { anchorAddressFor, anchorClientFromEnv, type AnchorChainClient, type AnchorMirrorRecord } from "./anchor-chain";
+import { anchorAddressFor, anchorClientFromEnv } from "./anchor-chain";
 import { ActivityLog, type ActivityEvent } from "./activity";
 import { AgentRuntime, type Agent, type AgentTask } from "./agents";
 import { detectLoraRunner, type LoraRunnerConfig } from "./lora-runner";
 import { LoraServeManager, type LoraServerInfo } from "./lora-serve";
-import { newId, readJsonFile, writeJsonFile } from "./store";
+import { newId, readJsonFile, sha256, writeJsonFile } from "./store";
 
 export interface NetworkPaths {
   root: string;
@@ -51,6 +62,87 @@ export interface NetworkPaths {
   datasets: string;
   experiments: string;
   contributions: string;
+}
+
+/** on-chain settlement batch mirror record (anchor.json) */
+export interface AnchorBatchRecord {
+  batchId: string;
+  batchHash: string;
+  merkleRoot: string;
+  receiptCount: number;
+  usageMicros: number;
+  creatorMicros: number;
+  treasuryMicros: number;
+  batchAddress?: string;
+  headAddress?: string;
+  signature?: string;
+  sequence?: number;
+  prevBatch?: string;
+  onchainRoot?: string;
+  onchainBatchHash?: string;
+  verified: boolean;
+  updatedAt: string;
+  error?: string;
+}
+
+/** on-chain contribution attestation mirror record (anchor.json) */
+export interface AnchorAttestationRecord {
+  contributionId: string;
+  kind: string;
+  contentHash: string;
+  datasetHash: string;
+  rewardMicros: number;
+  attester?: string;
+  attestationAddress?: string;
+  signature?: string;
+  onchainContentHash?: string;
+  verified: boolean;
+  updatedAt: string;
+  error?: string;
+}
+
+/** on-chain agent budget policy mirror record (anchor.json) */
+export interface AnchorAgentRecord {
+  agentId: string;
+  budgetMicros: number;
+  maxTaskMicros: number;
+  policyAddress?: string;
+  registerSignature?: string;
+  statusSignature?: string;
+  /** taskId -> transaction signature ("existing-account" for a replayed receipt) */
+  taskSignatures: Record<string, string>;
+  onchainSpentMicros?: number;
+  onchainStatus?: "active" | "dormant";
+  onchainTasksCompleted?: number;
+  onchainTasksFailed?: number;
+  verified: boolean;
+  updatedAt: string;
+  error?: string;
+}
+
+/** result of proving one usage receipt against the batch root and (when enabled) the cluster. */
+export interface ReceiptProofResult {
+  batchId: string;
+  batchHash: string;
+  txId: string;
+  found: true;
+  receipt: UsageReceipt;
+  leaf: string;
+  index: number;
+  count: number;
+  proof: string[];
+  root: string;
+  /** leaf + proof verify against the locally rebuilt root */
+  verified: boolean;
+  anchor: {
+    enabled: boolean;
+    batchAddress?: string;
+    signature?: string;
+    onchainRoot?: string | null;
+    rootMatches?: boolean | null;
+    onchainSequence?: number | null;
+    onchainReceiptCount?: number | null;
+  };
 }
 
 export interface NetworkSnapshot {
@@ -89,6 +181,12 @@ export interface NetworkSnapshot {
     rpcUrl?: string;
     programId?: string;
     mirror: AnchorMirrorRecord[];
+    /** settlement batches settled on-chain (Merkle root + totals) */
+    batches: AnchorBatchRecord[];
+    /** accepted contributions attested on-chain */
+    attestations: AnchorAttestationRecord[];
+    /** agent budget policies enforced on-chain */
+    agents: AnchorAgentRecord[];
   };
   /** persistent sandbox agents and their tasks */
   agents: Agent[];
@@ -166,6 +264,10 @@ export class MinditNetwork {
   readonly anchor: AnchorChainClient | null;
   private readonly anchorMirrorPath: string;
   private anchorMirror: AnchorMirrorRecord[] = [];
+  private anchorBatches: AnchorBatchRecord[] = [];
+  private anchorAttestations: AnchorAttestationRecord[] = [];
+  private anchorAgents: AnchorAgentRecord[] = [];
+  private anchorQueue: Promise<void> = Promise.resolve();
   private readonly pendingAnchor = new Set<Promise<void>>();
 
   constructor(options: {
@@ -224,14 +326,52 @@ export class MinditNetwork {
     });
     this.anchor = options.anchor === undefined ? anchorClientFromEnv() : options.anchor;
     this.anchorMirrorPath = join(options.dataDir, "anchor.json");
-    this.anchorMirror = readJsonFile<{ version: 1; mirror: AnchorMirrorRecord[] }>(this.anchorMirrorPath, {
-      version: 1,
-      mirror: [],
-    }).mirror;
+    const anchorFile = readJsonFile<{
+      version?: number;
+      mirror?: AnchorMirrorRecord[];
+      batches?: AnchorBatchRecord[];
+      attestations?: AnchorAttestationRecord[];
+      agents?: AnchorAgentRecord[];
+    }>(this.anchorMirrorPath, { version: 2, mirror: [] });
+    this.anchorMirror = anchorFile.mirror ?? [];
+    this.anchorBatches = anchorFile.batches ?? [];
+    this.anchorAttestations = anchorFile.attestations ?? [];
+    this.anchorAgents = anchorFile.agents ?? [];
   }
 
   private saveAnchorMirror(): void {
-    writeJsonFile(this.anchorMirrorPath, { version: 1, mirror: this.anchorMirror });
+    writeJsonFile(this.anchorMirrorPath, {
+      version: 2,
+      mirror: this.anchorMirror,
+      batches: this.anchorBatches,
+      attestations: this.anchorAttestations,
+      agents: this.anchorAgents,
+    });
+  }
+
+  /**
+   * Run an anchor task on a single sequential queue: settlement batches mutate a
+   * shared on-chain head and agent tasks mutate a shared policy, so ordering
+   * matters. Every task is tracked so `snapshot()` / `flushAnchor()` can wait.
+   */
+  private enqueueAnchor<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.anchorQueue.then(task);
+    this.anchorQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    const tracked = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.pendingAnchor.add(tracked);
+    void tracked.finally(() => this.pendingAnchor.delete(tracked));
+    return result;
+  }
+
+  /** wait until every queued on-chain mirror task has finished (or failed and been recorded). */
+  async flushAnchor(): Promise<void> {
+    while (this.pendingAnchor.size > 0) await Promise.allSettled([...this.pendingAnchor]);
   }
 
   private anchorParentAddress(parentKey: string): string | undefined {
@@ -246,12 +386,7 @@ export class MinditNetwork {
 
   private queueAnchorMirror(model: ModelVersion): void {
     if (!this.anchor) return;
-    const task = this.mirrorModelToAnchor(model)
-      .catch(() => undefined)
-      .finally(() => {
-        this.pendingAnchor.delete(task);
-      });
-    this.pendingAnchor.add(task);
+    void this.enqueueAnchor(() => this.mirrorModelToAnchor(model)).catch(() => undefined);
   }
 
   /**
@@ -334,6 +469,336 @@ export class MinditNetwork {
     this.saveAnchorMirror();
   }
 
+  private anchorAlreadyExists(message: string): boolean {
+    return /already in use|already been initialized|custom program error: 0x0/i.test(message);
+  }
+
+  /** commit a settled ledger batch on-chain: Merkle root over receipts + micro-USD totals. */
+  private async mirrorBatchToAnchor(batch: SettlementBatch): Promise<void> {
+    const client = this.anchor;
+    if (!client) return;
+    const index = this.anchorBatches.findIndex((item) => item.batchId === batch.batchId);
+    const record: AnchorBatchRecord =
+      index >= 0
+        ? this.anchorBatches[index]!
+        : {
+            batchId: batch.batchId,
+            batchHash: batch.hash,
+            merkleRoot: "",
+            receiptCount: 0,
+            usageMicros: batch.usageMicros,
+            creatorMicros: batch.creatorMicros,
+            treasuryMicros: batch.treasuryMicros,
+            verified: false,
+            updatedAt: new Date().toISOString(),
+          };
+    try {
+      const transactions = this.ledger.transactions();
+      const receipts = batchReceipts(transactions, batch);
+      const byId = new Map(transactions.map((tx) => [tx.id, tx]));
+      const times = batch.txIds
+        .map((id) => byId.get(id))
+        .filter((tx): tx is LedgerTransaction => Boolean(tx))
+        .map((tx) => Math.floor(new Date(tx.createdAt).getTime() / 1000));
+      const settledAt = Math.floor(new Date(batch.createdAt).getTime() / 1000);
+      const periodStart = times.length > 0 ? Math.min(...times) : settledAt;
+      const periodEnd = times.length > 0 ? Math.max(...times) : settledAt;
+
+      record.batchHash = batch.hash;
+      record.merkleRoot = receipts.root;
+      record.receiptCount = receipts.count;
+      record.usageMicros = batch.usageMicros;
+      record.creatorMicros = batch.creatorMicros;
+      record.treasuryMicros = batch.treasuryMicros;
+
+      await client.initializeSettlementHead();
+      const address = batchPda(client.programId, batch.batchId).toBase58();
+      record.batchAddress = address;
+      record.headAddress = settlementHeadPda(client.programId).toBase58();
+
+      if (!record.signature) {
+        try {
+          const settled = await client.settleBatch({
+            batchId: batch.batchId,
+            batchHash: batch.hash,
+            merkleRoot: receipts.root,
+            receiptCount: receipts.count,
+            usageMicros: batch.usageMicros,
+            creatorMicros: batch.creatorMicros,
+            treasuryMicros: batch.treasuryMicros,
+            periodStart,
+            periodEnd,
+          });
+          record.signature = settled.signature;
+          record.batchAddress = settled.batchAddress;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "settle_batch failed";
+          const existing = await client.getBatch(address).catch(() => null);
+          if (!existing || !this.anchorAlreadyExists(message)) throw error;
+          record.signature = record.signature ?? "existing-account";
+        }
+      }
+
+      const onchain = await client.getBatch(address);
+      if (onchain) {
+        record.onchainRoot = onchain.merkleRoot;
+        record.onchainBatchHash = onchain.batchHash;
+        record.sequence = onchain.sequence;
+        record.prevBatch = onchain.prevBatch;
+        record.verified =
+          onchain.merkleRoot === receipts.root &&
+          onchain.batchHash === batch.hash &&
+          onchain.receiptCount === receipts.count;
+        record.error = record.verified ? undefined : "on-chain batch does not match the local settlement batch";
+      } else {
+        record.verified = false;
+        record.error = "batch account not found on-chain after settlement";
+      }
+    } catch (error) {
+      record.verified = false;
+      record.error = error instanceof Error ? error.message : "anchor settlement failed";
+    }
+    record.updatedAt = new Date().toISOString();
+    if (index >= 0) this.anchorBatches[index] = record;
+    else this.anchorBatches.push(record);
+    this.saveAnchorMirror();
+  }
+
+  /** attest an accepted contribution on-chain (content hashes, reward, dataset manifest hash). */
+  private async mirrorContributionToAnchor(contribution: Contribution): Promise<void> {
+    const client = this.anchor;
+    if (!client) return;
+    const index = this.anchorAttestations.findIndex((item) => item.contributionId === contribution.id);
+    const record: AnchorAttestationRecord =
+      index >= 0
+        ? this.anchorAttestations[index]!
+        : {
+            contributionId: contribution.id,
+            kind: contribution.kind,
+            contentHash: contribution.contentHash,
+            datasetHash: "",
+            rewardMicros: contribution.rewardMicros ?? 0,
+            verified: false,
+            updatedAt: new Date().toISOString(),
+          };
+    try {
+      const manifestCid = contribution.includedIn?.manifestCid;
+      if (!manifestCid) throw new Error("contribution has no accepted dataset manifest to attest");
+      const datasetHash = sha256(manifestCid);
+      const rewardMicros = contribution.rewardMicros ?? 0;
+      record.kind = contribution.kind;
+      record.contentHash = contribution.contentHash;
+      record.datasetHash = datasetHash;
+      record.rewardMicros = rewardMicros;
+
+      const attester = client.payer.publicKey;
+      const address = attestationPda(client.programId, contribution.id, attester).toBase58();
+      record.attestationAddress = address;
+      record.attester = attester.toBase58();
+
+      if (!record.signature) {
+        try {
+          const attested = await client.attestContribution({
+            contributionId: contribution.id,
+            author: contribution.author,
+            kind: contribution.kind,
+            contentHash: contribution.contentHash,
+            normalizedHash: contribution.normalizedHash,
+            datasetHash,
+            rewardMicros,
+          });
+          record.signature = attested.signature;
+          record.attestationAddress = attested.attestationAddress;
+          record.attester = attested.attester;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "attest_contribution failed";
+          const existing = await client.getAttestation(address).catch(() => null);
+          if (!existing || !this.anchorAlreadyExists(message)) throw error;
+          record.signature = record.signature ?? "existing-account";
+        }
+      }
+
+      const onchain = await client.getAttestation(address);
+      if (onchain) {
+        record.onchainContentHash = onchain.contentHash;
+        record.verified =
+          onchain.contentHash === contribution.contentHash &&
+          onchain.normalizedHash === contribution.normalizedHash &&
+          onchain.datasetHash === datasetHash &&
+          onchain.rewardMicros === rewardMicros;
+        record.error = record.verified ? undefined : "on-chain attestation does not match the local contribution";
+      } else {
+        record.verified = false;
+        record.error = "attestation account not found on-chain";
+      }
+    } catch (error) {
+      record.verified = false;
+      record.error = error instanceof Error ? error.message : "anchor contribution attestation failed";
+    }
+    record.updatedAt = new Date().toISOString();
+    if (index >= 0) this.anchorAttestations[index] = record;
+    else this.anchorAttestations.push(record);
+    this.saveAnchorMirror();
+  }
+
+  /** create (or read back) the on-chain budget policy for an agent. */
+  private async mirrorAgentRegister(agent: Agent): Promise<void> {
+    const client = this.anchor;
+    if (!client) return;
+    let index = this.anchorAgents.findIndex((item) => item.agentId === agent.id);
+    if (index < 0) {
+      this.anchorAgents.push({
+        agentId: agent.id,
+        budgetMicros: agent.budget.limitMicros,
+        maxTaskMicros: agent.budget.limitMicros,
+        taskSignatures: {},
+        verified: false,
+        updatedAt: new Date().toISOString(),
+      });
+      index = this.anchorAgents.length - 1;
+    }
+    const record = this.anchorAgents[index]!;
+    record.budgetMicros = agent.budget.limitMicros;
+    record.maxTaskMicros = agent.budget.limitMicros;
+    try {
+      const address = agentPolicyPda(client.programId, agent.id).toBase58();
+      record.policyAddress = address;
+      if (!record.registerSignature) {
+        try {
+          const registered = await client.registerAgentPolicy({
+            agentId: agent.id,
+            modelKey: agent.modelKey ?? null,
+            budgetMicros: agent.budget.limitMicros,
+            maxTaskMicros: agent.budget.limitMicros,
+          });
+          record.registerSignature = registered.signature;
+          record.policyAddress = registered.policyAddress;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "register_agent failed";
+          const existing = await client.getAgentPolicy(address).catch(() => null);
+          if (!existing || !this.anchorAlreadyExists(message)) throw error;
+          record.registerSignature = record.registerSignature ?? "existing-account";
+        }
+      }
+      const onchain = await client.getAgentPolicy(address);
+      if (onchain) {
+        record.onchainSpentMicros = onchain.spentMicros;
+        record.onchainStatus = onchain.status;
+        record.onchainTasksCompleted = onchain.tasksCompleted;
+        record.onchainTasksFailed = onchain.tasksFailed;
+        record.verified = onchain.budgetMicros === agent.budget.limitMicros;
+        record.error = record.verified ? undefined : "on-chain agent policy budget does not match the local budget";
+      } else {
+        record.verified = false;
+        record.error = "agent policy account not found on-chain";
+      }
+    } catch (error) {
+      record.verified = false;
+      record.error = error instanceof Error ? error.message : "anchor agent registration failed";
+    }
+    record.updatedAt = new Date().toISOString();
+    this.anchorAgents[index] = record;
+    this.saveAnchorMirror();
+  }
+
+  /** record one sandbox task on-chain (the program enforces budget + per-task caps). */
+  private async mirrorAgentTask(input: {
+    agentId: string;
+    taskId: string;
+    costMicros: number;
+    success: boolean;
+    expectedSpentMicros: number;
+  }): Promise<void> {
+    const client = this.anchor;
+    if (!client) return;
+    if (!this.anchorAgents.some((item) => item.agentId === input.agentId && item.registerSignature)) {
+      const agent = this.agents.list().find((item) => item.id === input.agentId);
+      if (!agent) return;
+      await this.mirrorAgentRegister(agent);
+    }
+    const index = this.anchorAgents.findIndex((item) => item.agentId === input.agentId);
+    if (index < 0) return;
+    const record = this.anchorAgents[index]!;
+    try {
+      const policyAddress = agentPolicyPda(client.programId, input.agentId).toBase58();
+      record.policyAddress = policyAddress;
+      if (!record.taskSignatures[input.taskId]) {
+        try {
+          const recorded = await client.recordAgentTask({
+            agentId: input.agentId,
+            taskId: input.taskId,
+            costMicros: input.costMicros,
+            success: input.success,
+          });
+          record.taskSignatures[input.taskId] = recorded.signature;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "record_agent_task failed";
+          const existing = await client.getAgentTask(policyAddress, input.taskId).catch(() => null);
+          if (!existing || !this.anchorAlreadyExists(message)) throw error;
+          record.taskSignatures[input.taskId] = record.taskSignatures[input.taskId] ?? "existing-account";
+        }
+      }
+      const onchain = await client.getAgentPolicy(policyAddress);
+      if (onchain) {
+        record.onchainSpentMicros = onchain.spentMicros;
+        record.onchainStatus = onchain.status;
+        record.onchainTasksCompleted = onchain.tasksCompleted;
+        record.onchainTasksFailed = onchain.tasksFailed;
+        const matches = onchain.spentMicros === input.expectedSpentMicros;
+        record.verified = matches;
+        record.error = matches
+          ? undefined
+          : `on-chain spent ${onchain.spentMicros} µ$ does not match local spent ${input.expectedSpentMicros} µ$`;
+      } else {
+        record.verified = false;
+        record.error = "agent policy account not found on-chain";
+      }
+    } catch (error) {
+      record.verified = false;
+      record.error = error instanceof Error ? error.message : "anchor agent task mirror failed";
+    }
+    record.updatedAt = new Date().toISOString();
+    this.anchorAgents[index] = record;
+    this.saveAnchorMirror();
+  }
+
+  /** switch an agent policy between active and dormant on-chain. */
+  private async mirrorAgentStatus(agentId: string, status: "active" | "dormant"): Promise<void> {
+    const client = this.anchor;
+    if (!client) return;
+    if (!this.anchorAgents.some((item) => item.agentId === agentId && item.registerSignature)) {
+      const agent = this.agents.list().find((item) => item.id === agentId);
+      if (!agent) return;
+      await this.mirrorAgentRegister(agent);
+    }
+    const index = this.anchorAgents.findIndex((item) => item.agentId === agentId);
+    if (index < 0) return;
+    const record = this.anchorAgents[index]!;
+    try {
+      const policyAddress = agentPolicyPda(client.programId, agentId).toBase58();
+      const before = await client.getAgentPolicy(policyAddress);
+      if (!before) throw new Error("agent policy account not found on-chain");
+      if (before.status !== status) {
+        const changed = await client.setAgentStatus({ agentId, status });
+        record.statusSignature = changed.signature;
+      }
+      const onchain = (await client.getAgentPolicy(policyAddress)) ?? before;
+      record.onchainSpentMicros = onchain.spentMicros;
+      record.onchainStatus = onchain.status;
+      record.onchainTasksCompleted = onchain.tasksCompleted;
+      record.onchainTasksFailed = onchain.tasksFailed;
+      const matches = onchain.status === status;
+      record.verified = matches;
+      record.error = matches ? undefined : `on-chain status ${onchain.status} does not match local status ${status}`;
+    } catch (error) {
+      record.verified = false;
+      record.error = error instanceof Error ? error.message : "anchor agent status mirror failed";
+    }
+    record.updatedAt = new Date().toISOString();
+    this.anchorAgents[index] = record;
+    this.saveAnchorMirror();
+  }
+
   private chainRegister(model: ModelVersion): void {
     this.chain.registerModel({
       modelKey: model.key,
@@ -396,7 +861,7 @@ export class MinditNetwork {
     });
     const commitment = this.chain.modelCommitment(model.key);
     if (!commitment) this.chainRegister(model);
-    if (this.anchor) await this.mirrorModelToAnchor(model);
+    if (this.anchor) await this.enqueueAnchor(() => this.mirrorModelToAnchor(model));
     this.activity.append({
       type: "model.registered",
       origin: "live",
@@ -498,7 +963,7 @@ export class MinditNetwork {
       summary: `imported ${info.repoId} from Hugging Face (${info.files.length} files, commit ${info.commitSha.slice(0, 10)})`,
       data: { source: "huggingface", repoId: info.repoId, commitSha: info.commitSha, license: info.license ?? null },
     });
-    if (this.anchor) await this.mirrorModelToAnchor(model);
+    if (this.anchor) await this.enqueueAnchor(() => this.mirrorModelToAnchor(model));
     return { model, commitment: this.chain.modelCommitment(model.key)!, info };
   }
 
@@ -542,7 +1007,7 @@ export class MinditNetwork {
     const verification = await this.registry.verify(key, this.vault);
     if (verification.ok) {
       this.chain.markVerified(key);
-      if (this.anchor) await this.mirrorModelToAnchor(this.registry.get(key));
+      if (this.anchor) await this.enqueueAnchor(() => this.mirrorModelToAnchor(this.registry.get(key)));
       this.activity.append({
         type: "model.verified",
         origin: "live",
@@ -624,7 +1089,7 @@ export class MinditNetwork {
       simulatedTraining: draft.simulatedTraining,
     });
     this.chainRegister(model);
-    if (this.anchor) await this.mirrorModelToAnchor(model);
+    if (this.anchor) await this.enqueueAnchor(() => this.mirrorModelToAnchor(model));
     this.lab.setResultModel(run.id, model.key);
     const finished = this.lab.getRun(run.id);
     const spec = this.lab.getSpec(run.specId);
@@ -676,24 +1141,58 @@ export class MinditNetwork {
       summary: `contribution ${id} accepted into ${input.collectionId} v${result.contribution.includedIn?.versionNumber} with a simulated reward`,
       data: { rewardMicros: result.contribution.rewardMicros ?? 0, versionId: result.versionId, simulated: true },
     });
+    if (this.anchor) {
+      const contribution = result.contribution;
+      void this.enqueueAnchor(() => this.mirrorContributionToAnchor(contribution)).catch(() => undefined);
+    }
     return result;
   }
 
   /** persistent sandbox agents (bounded compute budgets, simulated tasks) */
   registerAgent(input: Parameters<AgentRuntime["register"]>[0]): Agent {
-    return this.agents.register(input);
+    const agent = this.agents.register(input);
+    if (this.anchor) {
+      const snapshot = { ...agent, budget: { ...agent.budget } };
+      void this.enqueueAnchor(() => this.mirrorAgentRegister(snapshot)).catch(() => undefined);
+    }
+    return agent;
   }
 
   runAgentTask(agentId: string, input: Parameters<AgentRuntime["runTask"]>[1]) {
-    return this.agents.runTask(agentId, input);
+    const result = this.agents.runTask(agentId, input);
+    if (this.anchor) {
+      const captured = {
+        agentId,
+        taskId: result.task.id,
+        costMicros: result.task.costMicros,
+        success: result.task.status === "completed",
+        expectedSpentMicros: result.agent.budget.spentMicros,
+        statusAfter: result.agent.status,
+      };
+      void this.enqueueAnchor(async () => {
+        await this.mirrorAgentTask(captured);
+        if (captured.statusAfter === "dormant") await this.mirrorAgentStatus(captured.agentId, "dormant");
+      }).catch(() => undefined);
+    }
+    return result;
   }
 
   dormantAgent(agentId: string, reason = "manual"): Agent {
-    return this.agents.setDormant(agentId, reason);
+    const agent = this.agents.setDormant(agentId, reason);
+    if (this.anchor) {
+      const id = agent.id;
+      void this.enqueueAnchor(() => this.mirrorAgentStatus(id, "dormant")).catch(() => undefined);
+    }
+    return agent;
   }
 
   reactivateAgent(agentId: string): Agent {
-    return this.agents.reactivate(agentId);
+    const agent = this.agents.reactivate(agentId);
+    if (this.anchor) {
+      const id = agent.id;
+      void this.enqueueAnchor(() => this.mirrorAgentStatus(id, "active")).catch(() => undefined);
+    }
+    return agent;
   }
 
   /** local LoRA inference servers (python/lora_server.py) for registered adapters */
@@ -743,7 +1242,68 @@ export class MinditNetwork {
         data: { batchId, hash: result.batch.hash, creatorMicros: result.batch.creatorMicros, treasuryMicros: result.batch.treasuryMicros, simulated: true },
       });
     }
+    if (this.anchor && (!result.replayed || !this.anchorBatches.some((item) => item.batchId === batchId))) {
+      const batch = result.batch;
+      void this.enqueueAnchor(() => this.mirrorBatchToAnchor(batch)).catch(() => undefined);
+    }
     return result;
+  }
+
+  /**
+   * Build a Merkle proof for one usage receipt of a settled batch and (when an
+   * anchor cluster is configured) compare the local root with the on-chain
+   * SettlementBatch account. This is what an independent verifier would do with
+   * the receipt JSON + proof + chain account.
+   */
+  async receiptProof(batchId: string, txId?: string): Promise<ReceiptProofResult> {
+    await this.flushAnchor();
+    const batch = this.ledger.snapshot().batches.find((item) => item.batchId === batchId);
+    if (!batch) throw new Error(`settlement batch not found: ${batchId}`);
+    const built = batchReceipts(this.ledger.transactions(), batch);
+    const selected: BatchReceipt | undefined = txId ? built.receipts.find((item) => item.txId === txId) : built.receipts[0];
+    if (!selected) throw new Error(`transaction ${txId} is not a usage receipt in batch ${batchId}`);
+    const proof: MerkleProof = {
+      leaf: selected.leaf,
+      index: selected.index,
+      count: selected.count,
+      proof: selected.proof,
+      root: selected.root,
+    };
+    const verified = verifyReceiptProof(selected.receipt, proof);
+    const record = this.anchorBatches.find((item) => item.batchId === batchId);
+    let anchor: ReceiptProofResult["anchor"] = { enabled: this.anchor !== null };
+    if (this.anchor) {
+      const address = record?.batchAddress ?? batchPda(this.anchor.programId, batchId).toBase58();
+      let onchain: AnchorSettlementBatch | null = null;
+      try {
+        onchain = await this.anchor.getBatch(address);
+      } catch {
+        onchain = null;
+      }
+      anchor = {
+        enabled: true,
+        batchAddress: address,
+        signature: record?.signature,
+        onchainRoot: onchain?.merkleRoot ?? null,
+        rootMatches: onchain ? onchain.merkleRoot === built.root : null,
+        onchainSequence: onchain?.sequence ?? null,
+        onchainReceiptCount: onchain?.receiptCount ?? null,
+      };
+    }
+    return {
+      batchId,
+      batchHash: batch.hash,
+      txId: selected.txId,
+      found: true,
+      receipt: selected.receipt,
+      leaf: selected.leaf,
+      index: selected.index,
+      count: selected.count,
+      proof: selected.proof,
+      root: built.root,
+      verified,
+      anchor,
+    };
   }
 
   /** push an artifact to configured remote adapters (ipfs / s3). optional. */
@@ -757,7 +1317,7 @@ export class MinditNetwork {
   }
 
   async snapshot(): Promise<NetworkSnapshot> {
-    if (this.pendingAnchor.size > 0) await Promise.allSettled([...this.pendingAnchor]);
+    await this.flushAnchor();
     const models = this.registry.list().map((model) => ({
       ...model,
       commitment: this.chain.modelCommitment(model.key),
@@ -803,6 +1363,9 @@ export class MinditNetwork {
         rpcUrl: this.anchor?.connection.rpcEndpoint,
         programId: this.anchor?.programId.toBase58(),
         mirror: [...this.anchorMirror],
+        batches: [...this.anchorBatches],
+        attestations: [...this.anchorAttestations],
+        agents: this.anchorAgents.map((item) => ({ ...item, taskSignatures: { ...item.taskSignatures } })),
       },
       agents: this.agents.list(),
       agentTasks: this.agents.tasks().slice(0, 100),
