@@ -12,10 +12,13 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import { HeroGlow } from "@/components/hero-glow";
+import { LandingHeader } from "@/components/landing-header";
 import { ModesShowcase } from "@/components/modes-showcase";
 import { Reveal } from "@/components/reveal";
 import { TerminalDemo } from "@/components/terminal-demo";
 import { buttonVariants } from "@/components/ui/button";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { cn } from "@/lib/utils";
 
 const GITHUB_URL = "https://github.com/mindit-dev/mindit";
@@ -23,55 +26,10 @@ const GITHUB_URL = "https://github.com/mindit-dev/mindit";
 export default function HomePage() {
   return (
     <div className="min-h-dvh overflow-x-clip">
-      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-background/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-6">
-          <Link href="/" className="group flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <span className="flex size-7 items-center justify-center rounded-lg border border-brand/25 bg-brand/10 transition-colors group-hover:border-brand/50">
-              <Sparkles className="size-3.5 text-brand transition-transform duration-500 group-hover:rotate-12" />
-            </span>
-            mindit<span className="text-brand">.</span>
-          </Link>
-          <nav className="hidden items-center gap-6 text-[13px] text-muted-foreground sm:flex">
-            <Link href="/world" className="text-brand-soft transition-colors hover:text-foreground">
-              rookery
-            </Link>
-            <Link href="/network" className="transition-colors hover:text-foreground">
-              network
-            </Link>
-            <a href="#modes" className="transition-colors hover:text-foreground">
-              modes
-            </a>
-            <a href="#features" className="transition-colors hover:text-foreground">
-              features
-            </a>
-            <a href="#how" className="transition-colors hover:text-foreground">
-              how it works
-            </a>
-            <a href="#compare" className="transition-colors hover:text-foreground">
-              why
-            </a>
-          </nav>
-          <div className="ml-auto flex items-center gap-1.5">
-            <a
-              href={GITHUB_URL}
-              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}
-            >
-              <Github /> github
-            </a>
-            <Link href="/chat" className={buttonVariants({ size: "sm", variant: "brand" })}>
-              start chatting <ArrowRight />
-            </Link>
-          </div>
-        </div>
-      </header>
+      <LandingHeader githubUrl={GITHUB_URL} />
 
       <section className="relative overflow-hidden">
-        <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute left-1/2 top-[-240px] h-[560px] w-[900px] -translate-x-1/2 animate-aurora rounded-full bg-brand/20 blur-[140px]" />
-          <div className="absolute right-[8%] top-44 size-72 animate-float rounded-full bg-mint/[0.07] blur-[110px]" />
-          <div className="absolute inset-0 bg-grid opacity-70 [mask-image:radial-gradient(ellipse_62%_52%_at_50%_0%,black,transparent)]" />
-          <div className="grain absolute inset-0" />
-        </div>
+        <HeroGlow />
 
         <div className="relative mx-auto w-full max-w-6xl px-6 pb-16 pt-20 sm:pt-28">
           <div className="mx-auto max-w-3xl text-center">
@@ -104,15 +62,16 @@ export default function HomePage() {
               <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
                 <Link
                   href="/chat"
-                  className={cn(buttonVariants({ size: "lg", variant: "brand" }), "w-full sm:w-auto")}
+                  className={cn(buttonVariants({ size: "lg", variant: "brand" }), "group w-full sm:w-auto")}
                 >
-                  start chatting <ArrowRight />
+                  start chatting
+                  <ArrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
                 <a
                   href={GITHUB_URL}
                   className={cn(
                     buttonVariants({ size: "lg", variant: "outline" }),
-                    "w-full sm:w-auto",
+                    "group w-full sm:w-auto",
                   )}
                 >
                   <Github /> star the repo
@@ -139,9 +98,11 @@ export default function HomePage() {
                 ["10 free", "messages"],
                 ["MIT", "licensed"],
               ].map(([value, label]) => (
-                <div key={label} className="text-center">
-                  <p className="text-lg font-medium tracking-tight">{value}</p>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/60">
+                <div key={label} className="group text-center">
+                  <p className="text-lg font-medium tracking-tight transition-colors duration-300 group-hover:text-brand-soft">
+                    {value}
+                  </p>
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/60 transition-colors duration-300 group-hover:text-muted-foreground/80">
                     {label}
                   </p>
                 </div>
@@ -151,15 +112,15 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="border-y border-white/[0.06] bg-white/[0.01] py-4">
+      <div className="group border-y border-white/[0.06] bg-white/[0.01] py-4">
         <div className="mask-fade-x overflow-hidden">
-          <div className="flex w-max animate-marquee items-center gap-10">
+          <div className="flex w-max animate-marquee items-center gap-10 group-hover:[animation-play-state:paused]">
             {[...PROVIDERS, ...PROVIDERS].map((provider, index) => (
               <span
                 key={`${provider}-${index}`}
-                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground/45"
+                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground/45 transition-colors duration-300 hover:text-brand-soft/70"
               >
-                <span className="size-1 rounded-full bg-brand/40" />
+                <span className="size-1 rounded-full bg-brand/40 transition-colors duration-300 hover:bg-brand" />
                 {provider}
               </span>
             ))}
@@ -192,8 +153,8 @@ export default function HomePage() {
         <div className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feature, index) => (
             <Reveal key={feature.title} delay={index * 55} className={feature.span}>
-              <div className="card-glow group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 transition-colors duration-300 hover:bg-white/[0.035]">
-                <div className="mb-5 flex size-9 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-brand transition-colors duration-300 group-hover:border-brand/30 group-hover:bg-brand/10">
+              <SpotlightCard className="card-glow group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-white/[0.12] hover:bg-white/[0.035]">
+                <div className="mb-5 flex size-9 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-brand transition-all duration-300 group-hover:-rotate-3 group-hover:scale-110 group-hover:border-brand/30 group-hover:bg-brand/10">
                   <feature.icon className="size-4" />
                 </div>
                 <h3 className="text-[15px] font-medium tracking-tight">{feature.title}</h3>
@@ -205,14 +166,14 @@ export default function HomePage() {
                     {feature.chips.map((chip) => (
                       <span
                         key={chip}
-                        className="rounded-full border border-white/[0.06] bg-white/[0.02] px-2 py-0.5 font-mono text-[10px] text-muted-foreground/60"
+                        className="rounded-full border border-white/[0.06] bg-white/[0.02] px-2 py-0.5 font-mono text-[10px] text-muted-foreground/60 transition-colors duration-300 group-hover:border-brand/20 group-hover:text-brand-soft/80"
                       >
                         {chip}
                       </span>
                     ))}
                   </div>
                 )}
-              </div>
+              </SpotlightCard>
             </Reveal>
           ))}
         </div>
@@ -235,18 +196,18 @@ export default function HomePage() {
             />
             {STEPS.map((step, index) => (
               <Reveal key={step.title} delay={index * 80} className="relative">
-                <div className="h-full rounded-2xl border border-white/[0.07] bg-background/80 p-6 backdrop-blur transition-colors hover:border-white/[0.12]">
+                <SpotlightCard className="group h-full rounded-2xl border border-white/[0.07] bg-background/80 p-6 backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-white/[0.12]">
                   <div className="flex items-center justify-between">
-                    <div className="flex size-9 items-center justify-center rounded-lg border border-brand/20 bg-brand/10 text-brand">
+                    <div className="flex size-9 items-center justify-center rounded-lg border border-brand/20 bg-brand/10 text-brand transition-all duration-300 group-hover:-rotate-3 group-hover:scale-110">
                       <step.icon className="size-4" />
                     </div>
-                    <span className="font-mono text-[11px] text-muted-foreground/40">
+                    <span className="font-mono text-[11px] text-muted-foreground/40 transition-colors duration-300 group-hover:text-brand-soft/70">
                       0{index + 1}
                     </span>
                   </div>
                   <h3 className="mt-5 text-[15px] font-medium tracking-tight">{step.title}</h3>
                   <p className="mt-2 text-[13px] leading-6 text-muted-foreground">{step.body}</p>
-                </div>
+                </SpotlightCard>
               </Reveal>
             ))}
           </div>
@@ -274,12 +235,12 @@ export default function HomePage() {
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
                 {COMPARISON.map((row) => (
-                  <tr key={row.label} className="transition-colors hover:bg-white/[0.02]">
+                  <tr key={row.label} className="group transition-colors hover:bg-white/[0.025]">
                     <td className="px-5 py-4 font-medium">{row.label}</td>
                     <td className="px-5 py-4 text-muted-foreground">{row.them}</td>
                     <td className="px-5 py-4">
                       <span className="inline-flex items-center gap-2">
-                        <Check className="size-3.5 shrink-0 text-mint" />
+                        <Check className="size-3.5 shrink-0 text-mint transition-transform duration-200 group-hover:scale-110" />
                         {row.us}
                       </span>
                     </td>
@@ -293,14 +254,14 @@ export default function HomePage() {
 
       <section className="mx-auto w-full max-w-6xl px-6 pb-24">
         <Reveal>
-          <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-b from-brand/[0.12] via-card to-card px-6 py-16 text-center sm:py-20">
+          <SpotlightCard className="group relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-b from-brand/[0.12] via-card to-card px-6 py-16 text-center transition-colors duration-500 hover:border-brand/20 sm:py-20">
             <div
               aria-hidden
               className="pointer-events-none absolute left-1/2 top-0 h-64 w-[640px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/25 blur-[100px]"
             />
             <div className="grain absolute inset-0" />
             <div className="relative">
-              <Sparkles className="mx-auto size-6 text-brand" />
+              <Sparkles className="mx-auto size-6 text-brand transition-transform duration-700 group-hover:rotate-90 group-hover:scale-110" />
               <h2 className="mt-5 text-balance text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">
                 fork it. deploy it. earn from it.
               </h2>
@@ -308,8 +269,12 @@ export default function HomePage() {
                 one command to run it. an afternoon to rebrand it.
               </p>
               <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-                <Link href="/chat" className={buttonVariants({ size: "lg", variant: "brand" })}>
-                  try it <ArrowRight />
+                <Link
+                  href="/chat"
+                  className={cn(buttonVariants({ size: "lg", variant: "brand" }), "group/cta")}
+                >
+                  try it
+                  <ArrowRight className="transition-transform duration-200 group-hover/cta:translate-x-0.5" />
                 </Link>
                 <a
                   href={`${GITHUB_URL}#quick-start`}
@@ -319,7 +284,7 @@ export default function HomePage() {
                 </a>
               </div>
             </div>
-          </div>
+          </SpotlightCard>
         </Reveal>
       </section>
 
@@ -332,18 +297,21 @@ export default function HomePage() {
             MIT licensed. built in the open.
           </p>
           <div className="flex items-center gap-5">
-            <Link href="/network" className="transition-colors hover:text-foreground">
+            <Link href="/world" className="link-underline text-brand-soft/80 transition-colors hover:text-foreground">
+              rookery
+            </Link>
+            <Link href="/network" className="link-underline transition-colors hover:text-foreground">
               network
             </Link>
-            <Link href="/chat" className="transition-colors hover:text-foreground">
+            <Link href="/chat" className="link-underline transition-colors hover:text-foreground">
               chat
             </Link>
-            <a href={GITHUB_URL} className="transition-colors hover:text-foreground">
+            <a href={GITHUB_URL} className="link-underline transition-colors hover:text-foreground">
               github
             </a>
             <a
               href={`${GITHUB_URL}/tree/main/docs`}
-              className="transition-colors hover:text-foreground"
+              className="link-underline transition-colors hover:text-foreground"
             >
               docs
             </a>
