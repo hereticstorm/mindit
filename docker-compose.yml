@@ -22,6 +22,26 @@ services:
       MINDIT_OPENAI_BASE_URL: ${MINDIT_OPENAI_BASE_URL:-}
       MINDIT_OPENAI_API_KEY: ${MINDIT_OPENAI_API_KEY:-}
       MINDIT_OPENAI_MODEL: ${MINDIT_OPENAI_MODEL:-}
+      # persisted vault / ledger / payments state (named volume below)
+      MINDIT_DATA_DIR: /data
+      MINDIT_TRIAL_CREDIT_USD: ${MINDIT_TRIAL_CREDIT_USD:-1}
+      # image + audio backends (see .env.example)
+      MINDIT_IMAGE_PROVIDER: ${MINDIT_IMAGE_PROVIDER:-pollinations}
+      MINDIT_POLLINATIONS_API_KEY: ${MINDIT_POLLINATIONS_API_KEY:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN:-}
+      FAL_KEY: ${FAL_KEY:-}
+      TOGETHER_API_KEY: ${TOGETHER_API_KEY:-}
+      # USDC top-ups: set MINDIT_TREASURY_WALLET to enable (empty = trial credit only)
+      MINDIT_SOLANA_RPC_URL: ${MINDIT_SOLANA_RPC_URL:-https://api.devnet.solana.com}
+      MINDIT_USDC_MINT: ${MINDIT_USDC_MINT:-4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU}
+      MINDIT_TREASURY_WALLET: ${MINDIT_TREASURY_WALLET:-}
+      MINDIT_ENABLE_MAINNET: ${MINDIT_ENABLE_MAINNET:-false}
+      MINDIT_MAX_TOPUP_USDC: ${MINDIT_MAX_TOPUP_USDC:-50}
+    volumes:
+      - mindit-data:/data
     depends_on:
       ollama-pull:
         condition: service_completed_successfully
@@ -84,3 +104,4 @@ services:
 volumes:
   ollama:
   postgres:
+  mindit-data:

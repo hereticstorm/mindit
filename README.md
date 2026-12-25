@@ -40,7 +40,8 @@ beside `/chat` there is `/network` — a local, offline, inspectable pipeline fo
 - **dataset studio** — import text / markdown / json / jsonl, dedupe, edit, freeze versioned manifests, export training-ready jsonl, compare versions
 - **model lab** — reproducible experiment specs. `tiny-lm` is a **genuine** local training run of a tiny ≈3k-parameter neural model; `lora` is **real** PyTorch+PEFT LoRA on an open-weight model when the local Python runner is installed (see `pnpm demo:lora`); `qlora` / `simulated` and lora-without-runner are explicitly labeled offline demonstrations
 - **hugging face** — import any public model reference (commit sha + file hashes committed in the vault; weights stay on the Hub) and export adapters back to the Hub with `HF_TOKEN`
-- **inference accounting** — chat/research/image/audio requests with provider usage book provider cost + markup (+ creator share for registered models) into the idempotent ledger; one simulated $1 trial credit per browser id
+- **inference accounting** — chat/research/image/audio requests with provider usage book provider cost + markup (+ creator share for registered models) into the idempotent ledger. users are identified by an httpOnly session cookie; each new session gets a configurable trial credit (`MINDIT_TRIAL_CREDIT_USD`, set 0 when selling credit). pre-flight paper checks return HTTP 402 when a paid request lacks credit
+- **real USDC top-ups** — buy credit with USDC on Solana from the chat UI: a Solana Pay style transfer (QR / wallet link with a per-intent reference key + memo) is verified on-chain by the server and credited 1 USDC = $1 of usage credit, idempotently per transaction signature. no custom program or keeper key needed; devnet by default, mainnet gated behind `MINDIT_ENABLE_MAINNET=true`; the network lab's simulated balance actions lock automatically while USDC is enabled
 - **contribution network** — `submitted → validated → reviewed → accepted/rejected` with privacy, poisoning, repetition and duplicate checks; acceptance cuts a new dataset version, books a **simulated** reward and writes a compact on-chain attestation (content/author/dataset hashes + reward) when an anchor cluster is configured
 - **verification layer** — compact hash commitments in a local chain mirror + the `mindit_models` Anchor program on a local Solana validator. On-chain accounts cover model versions + verification (`ModelAccount`), settlement batches (`SettlementBatch` + ordered `SettlementHead`), contribution attestations and agent budget policies with per-task receipts; `pnpm anchor:e2e` and `pnpm anchor:protocol` prove all of it on `solana-test-validator`. weights are never on-chain; a hash proves a commitment to bytes, not honest training
 - **verifiable settlements** — idempotent double-entry ledger with creator shares, keeper limits and deterministic settlement batches. every batch commits a Merkle root over its usage receipts on-chain, so a single receipt (charge, creator share, model, time) can be proven against Solana with `GET /api/network/receipts` or `pnpm verify:receipt` (read-only, no keypair). amounts are **simulated** accounting units — no token, no mainnet, no real funds
@@ -60,7 +61,9 @@ pnpm demo:lora   # HF import → dataset → real LoRA (PyTorch+PEFT) → regist
 
 that imports `HuggingFaceTB/SmolLM2-135M-Instruct` (commit sha + file hashes committed, weights stay on the Hub), trains a real LoRA adapter (460,800 params, held-out loss 6.368 → 5.9735 on a tiny solana eval split, adapter 1.86 MB) and verifies every artifact. `qlora` and runs without the python runner stay explicitly simulated.
 
-**inference accounting:** provider-backed requests in `/api/chat`, `/api/research`, `/api/images`, `/api/audio` book provider cost + a markup charge (+ optional 20% creator share for registered `modelKey`s) into the simulated ledger; a new browser id gets one simulated $1 trial credit. the chat "cost so far" counter shows the charge.
+**inference accounting:** provider-backed requests in `/api/chat`, `/api/research`, `/api/images`, `/api/audio` book provider cost + a markup charge (+ optional 20% creator share for registered `modelKey`s) into the ledger. users are per-browser httpOnly cookie sessions; each new session gets one trial credit (`MINDIT_TRIAL_CREDIT_USD`, default 1, 0 disables). the chat header shows your credit balance and the "cost so far" counter; clicking the balance opens **add credit**.
+
+**USDC credit top-ups:** set `MINDIT_TREASURY_WALLET` (your Solana wallet), `MINDIT_SOLANA_RPC_URL` and `MINDIT_USDC_MINT` (devnet defaults in `.env.example`) and users can pay real USDC to buy usage credit — QR code / Solana Pay link, verified on-chain, 1 USDC = $1 of credit, credited once per transaction signature. mainnet requires `MINDIT_ENABLE_MAINNET=true`. full walkthrough: [docs/guides/run-locally.md](docs/guides/run-locally.md).
 
 **serve your adapter:** after training, start a local OpenAI-compatible LoRA server (`python/lora_server.py`) from `/network` → lineage → *serve for chat* (or the Rookery inspector). it appears in the `/chat` model picker as **LoRA (local)** with its `modelKey`; usage is attributed to the model and pays the creator share.
 
@@ -87,15 +90,17 @@ open [http://localhost:3000](http://localhost:3000). the first run pulls `llama3
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env
+cp .env.example .env        # repo-root .env is loaded by the web app
 
-# terminal 1
+# terminal 1 (free local chat)
 ollama serve
 
 # terminal 2
 ollama pull llama3.2:1b
 pnpm --filter @mindit/web dev
 ```
+
+open <http://localhost:3000>. for DeepSeek + local inference, real image providers, real USDC credit top-ups and running several users at once, follow **[docs/guides/run-locally.md](docs/guides/run-locally.md)**.
 
 ### want to use deepseek instead?
 
