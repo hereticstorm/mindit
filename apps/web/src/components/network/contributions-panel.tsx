@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleCheck, CircleX, Inbox, Send, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Check, CircleCheck, CircleX, Inbox, Send, ShieldCheck } from "lucide-react";
 import type { Contribution, NetworkSnapshot } from "@mindit/network";
 import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
@@ -187,6 +187,7 @@ export function ContributionsPanel({
           <ContributionCard
             key={contribution.id}
             contribution={contribution}
+            attestation={snapshot.anchor?.attestations?.find((item) => item.contributionId === contribution.id)}
             busy={busy}
             canAccept={Boolean(acceptInto)}
             onValidate={() => void run({ action: "validate", id: contribution.id }, "checks finished")}
@@ -207,6 +208,7 @@ export function ContributionsPanel({
 
 function ContributionCard({
   contribution,
+  attestation,
   busy,
   canAccept,
   onValidate,
@@ -215,6 +217,7 @@ function ContributionCard({
   onAccept,
 }: {
   contribution: Contribution;
+  attestation?: NetworkSnapshot["anchor"]["attestations"][number];
   busy: string | null;
   canAccept: boolean;
   onValidate: () => void;
@@ -281,6 +284,42 @@ function ContributionCard({
           )}
         </p>
       )}
+
+      {(() => {
+        if (!attestation) return null;
+        const short = (value: string) => `${value.slice(0, 8)}…${value.slice(-4)}`;
+        return (
+          <p
+            className={cn(
+              "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px]",
+              attestation.verified && !attestation.error ? "text-brand-soft/85" : attestation.error ? "text-red-300/85" : "text-muted-foreground/50",
+            )}
+          >
+            <BadgeCheck className="size-3" />
+            {attestation.verified && !attestation.error ? (
+              <>
+                <span>attested on solana · reward ${((attestation.rewardMicros ?? 0) / 1_000_000).toFixed(2)}</span>
+                {attestation.attestationAddress && (
+                  <span className="inline-flex items-center gap-0.5 text-muted-foreground/50" title={attestation.attestationAddress}>
+                    account {short(attestation.attestationAddress)}
+                    <CopyButton value={attestation.attestationAddress} label="attestation account" toastMessage="attestation account copied" className="size-4" />
+                  </span>
+                )}
+                {attestation.signature && attestation.signature !== "existing-account" && (
+                  <span className="inline-flex items-center gap-0.5 text-muted-foreground/50" title={attestation.signature}>
+                    tx {short(attestation.signature)}
+                    <CopyButton value={attestation.signature} label="attestation transaction" toastMessage="attestation transaction copied" className="size-4" />
+                  </span>
+                )}
+              </>
+            ) : attestation.error ? (
+              <span>solana attestation error: {attestation.error}</span>
+            ) : (
+              <span>attesting on solana…</span>
+            )}
+          </p>
+        );
+      })()}
 
       {(status === "submitted" || status === "validated" || status === "reviewed") && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.05] pt-3">
