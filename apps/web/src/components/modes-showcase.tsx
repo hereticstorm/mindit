@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Check, Globe, Play, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { ASPECT_RATIOS, MODES } from "@/components/workspace/modes";
 import type { Mode } from "@/components/workspace/types";
 
@@ -23,7 +24,7 @@ export function ModesShowcase() {
   const active = MODES.find((item) => item.id === mode) ?? MODES[0]!;
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.015]">
+    <SpotlightCard className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.015]">
       <div
         aria-hidden
         className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-brand/10 blur-[100px]"
@@ -51,9 +52,9 @@ export function ModesShowcase() {
                 )}
                 <span
                   className={cn(
-                    "relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border transition-colors",
+                    "relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-300",
                     selected
-                      ? "border-brand/25 bg-brand/10 text-brand"
+                      ? "scale-105 border-brand/25 bg-brand/10 text-brand"
                       : "border-white/[0.06] bg-white/[0.02] text-muted-foreground/60",
                   )}
                 >
@@ -94,14 +95,15 @@ export function ModesShowcase() {
             </p>
             <Link
               href={`/chat?mode=${mode}`}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-3.5 text-[11px] font-medium text-foreground transition-colors hover:border-brand/30 hover:bg-brand/10"
+              className="group/try inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-3.5 text-[11px] font-medium text-foreground transition-colors hover:border-brand/30 hover:bg-brand/10"
             >
-              try {active.label} <ArrowRight className="size-3" />
+              try {active.label}
+              <ArrowRight className="size-3 transition-transform duration-200 group-hover/try:translate-x-0.5" />
             </Link>
           </div>
         </div>
       </div>
-    </div>
+    </SpotlightCard>
   );
 }
 

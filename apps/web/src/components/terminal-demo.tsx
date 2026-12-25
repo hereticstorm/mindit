@@ -108,8 +108,8 @@ export function TerminalDemo() {
             mindit · localhost:3000
           </span>
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-muted-foreground/60">
-            <span className="size-1 rounded-full bg-mint" />
-            devnet
+            <span className="size-1 animate-pulse-soft rounded-full bg-mint" />
+            local
           </span>
         </div>
 
@@ -143,7 +143,7 @@ function TerminalLine({ line, typing }: { line: Line; typing?: boolean }) {
           : "text-muted-foreground/80";
 
   return (
-    <div className={cn("whitespace-pre-wrap", tone)}>
+    <div className={cn("animate-line-in whitespace-pre-wrap", tone)}>
       {line.kind === "command" && <span className="mr-2 text-mint">$</span>}
       {line.text}
       {typing && (
