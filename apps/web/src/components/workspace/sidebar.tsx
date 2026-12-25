@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { modeConfig } from "./modes";
 import type { Conversation } from "./types";
 
-const GITHUB_URL = "https://github.com/mindit-dev/mindit";
+const GITHUB_URL = "https://github.com/hereticstorm/mindit";
 
 function SidebarContent({
   conversations,

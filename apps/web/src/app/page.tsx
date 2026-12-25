@@ -21,7 +21,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { cn } from "@/lib/utils";
 
-const GITHUB_URL = "https://github.com/mindit-dev/mindit";
+const GITHUB_URL = "https://github.com/hereticstorm/mindit";
 
 export default function HomePage() {
   return (

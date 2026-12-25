@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: security report
-    url: https://github.com/mindit-dev/mindit/security/policy
+    url: https://github.com/hereticstorm/mindit/security/policy
     about: please report vulnerabilities privately, not as a public issue.
   - name: questions and ideas
-    url: https://github.com/mindit-dev/mindit/discussions
+    url: https://github.com/hereticstorm/mindit/discussions
     about: for anything that isn't a bug or a scoped feature request.

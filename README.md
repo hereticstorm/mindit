@@ -5,7 +5,7 @@
 ### your own chatgpt + image generator, paid per use in USDC on solana.
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-7c5cff.svg)](LICENSE)
-[![ci](https://github.com/mindit-dev/mindit/actions/workflows/ci.yml/badge.svg)](https://github.com/mindit-dev/mindit/actions/workflows/ci.yml)
+[![ci](https://github.com/hereticstorm/mindit/actions/workflows/ci.yml/badge.svg)](https://github.com/hereticstorm/mindit/actions/workflows/ci.yml)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-3ddc97.svg)](CONTRIBUTING.md)
 [![solana devnet](https://img.shields.io/badge/solana-devnet-9945FF.svg)](https://explorer.solana.com/?cluster=devnet)
 [![docker compose](https://img.shields.io/badge/docker-compose%20up-2496ED.svg)](docker-compose.yml)
@@ -75,7 +75,7 @@ then open [http://localhost:3000/network](http://localhost:3000/network) or [htt
 ### one command (docker)
 
 ```bash
-git clone https://github.com/mindit-dev/mindit.git
+git clone https://github.com/hereticstorm/mindit.git
 cd mindit
 docker compose up
 ```
@@ -137,7 +137,7 @@ research mode needs no keys: it searches via duckduckgo and falls back to wikipe
 4. **deploy.** `docker build --target prod -t mindit-web .` or import the repo into vercel with root directory `apps/web`.
 5. **open it.** rebrand in five minutes with [docs/guides/rebrand-in-5-minutes.md](docs/guides/rebrand-in-5-minutes.md).
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/mindit-dev/mindit)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/hereticstorm/mindit)
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new)
 
 ## features

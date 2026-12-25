@@ -25,7 +25,7 @@ all three should be green. if you touched the anchor program (phase 3+), also ru
 
 ## what to work on
 
-- browse issues labelled [`good first issue`](https://github.com/mindit-dev/mindit/issues?q=is%3Aissue+label%3A%22good+first+issue%22)
+- browse issues labelled [`good first issue`](https://github.com/hereticstorm/mindit/issues?q=is%3Aissue+label%3A%22good+first+issue%22)
 - [docs/good-first-issues.md](docs/good-first-issues.md) has a backlog of scoped ideas
 - big changes: open an issue first so we can talk about the shape
 
