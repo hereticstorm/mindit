@@ -33,6 +33,14 @@
   html {
     color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+
+  :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.65);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
   }
 
   body {
@@ -146,6 +154,108 @@
       transparent
     );
     mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+  }
+
+  /* pointer-tracked glow for cards (see ui/spotlight-card.tsx) */
+  .spotlight {
+    position: relative;
+  }
+  .spotlight::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    background: radial-gradient(
+      320px circle at var(--mx, 50%) var(--my, 50%),
+      hsl(255 90% 70% / 0.11),
+      transparent 65%
+    );
+  }
+  .spotlight:hover::after {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .spotlight::after {
+      display: none;
+    }
+  }
+
+  /* light sweep across brand buttons + gradient play buttons on hover */
+  .btn-sheen {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .btn-sheen::after {
+    content: "";
+    position: absolute;
+    top: -20%;
+    bottom: -20%;
+    left: 0;
+    width: 45%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, hsl(0 0% 100% / 0.28), transparent);
+    transform: translateX(-160%) skewX(-20deg);
+  }
+  .btn-sheen:hover::after {
+    opacity: 1;
+    animation: btn-sheen 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* shared loading shimmer */
+  .skeleton {
+    background: linear-gradient(
+      100deg,
+      hsl(0 0% 100% / 0.025) 20%,
+      hsl(0 0% 100% / 0.075) 40%,
+      hsl(0 0% 100% / 0.025) 60%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.8s linear infinite;
+  }
+
+  .hero-parallax {
+    transform: translate3d(calc(var(--px, 0) * 20px), calc(var(--py, 0) * 12px), 0);
+    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: transform;
+  }
+
+  /* underline that slides in on hover */
+  .link-underline {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    transition:
+      background-size 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+      color 0.2s ease;
+  }
+  .link-underline:hover {
+    background-size: 100% 1px;
+  }
+}
+
+@keyframes btn-sheen {
+  from {
+    transform: translateX(-160%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(340%) skewX(-20deg);
+  }
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
   }
 }
 

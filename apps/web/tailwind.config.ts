@@ -104,6 +104,22 @@ const config: Config = {
           "0%, 100%": { backgroundPosition: "0% 50%" },
           "50%": { backgroundPosition: "100% 50%" },
         },
+        "line-in": {
+          from: { opacity: "0", transform: "translateY(4px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "cost-pop": {
+          "0%": { transform: "scale(1)" },
+          "35%": { transform: "scale(1.12)", color: "#4ade80" },
+          "100%": { transform: "scale(1)" },
+        },
+        "spin-slow": {
+          to: { transform: "rotate(360deg)" },
+        },
+        "loading-bar": {
+          "0%": { transform: "translateX(-110%)" },
+          "100%": { transform: "translateX(240%)" },
+        },
       },
       animation: {
         "fade-up": "fade-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both",
@@ -118,6 +134,10 @@ const config: Config = {
         typing: "typing 1.2s ease-in-out infinite",
         "pulse-soft": "pulse-soft 1.8s ease-in-out infinite",
         "gradient-x": "gradient-x 8s ease infinite",
+        "line-in": "line-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both",
+        "cost-pop": "cost-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+        "spin-slow": "spin-slow 16s linear infinite",
+        "loading-bar": "loading-bar 1.4s ease-in-out infinite",
       },
     },
   },
