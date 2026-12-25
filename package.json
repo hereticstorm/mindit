@@ -17,7 +17,9 @@
     "format:check": "prettier --check .",
     "demo": "tsx scripts/demo.ts --fresh",
     "demo:lora": "tsx scripts/demo-lora.ts --data-dir=.mindit-lora",
-    "anchor:e2e": "tsx scripts/anchor-e2e.ts"
+    "anchor:e2e": "tsx scripts/anchor-e2e.ts",
+    "anchor:protocol": "tsx scripts/anchor-protocol-e2e.ts",
+    "verify:receipt": "tsx scripts/verify-receipt.ts"
   },
   "devDependencies": {
     "prettier": "^3.4.2",

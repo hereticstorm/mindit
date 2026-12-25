@@ -36,7 +36,9 @@ async function main() {
   // 1. local registry + artifacts (the same pipeline as the lab, tiny-lm for speed)
   const { rmSync } = await import("node:fs");
   rmSync(dataDir, { recursive: true, force: true });
-  const network = new MinditNetwork({ dataDir, loraRunner: null });
+  // anchor: null on purpose — this script drives the AnchorChainClient manually below,
+  // so it must not also auto-mirror through MINDIT_ANCHOR_* env configuration.
+  const network = new MinditNetwork({ dataDir, loraRunner: null, anchor: null });
   const base = await network.registerBaseModel({
     id: "mindit-tiny",
     baseModel: "mindit/tiny-lm@base",
