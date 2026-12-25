@@ -23,7 +23,7 @@ export function EmptyState({
         transition={{ type: "spring", stiffness: 320, damping: 26 }}
         className="relative mb-6"
       >
-        <div className="absolute inset-0 rounded-2xl bg-brand/30 blur-2xl" />
+        <div className="absolute inset-0 animate-pulse-soft rounded-2xl bg-brand/30 blur-2xl" />
         <div className="relative flex size-14 items-center justify-center rounded-2xl border border-brand/25 bg-gradient-to-b from-brand/20 to-brand/[0.04]">
           <config.icon className="size-6 text-brand" />
         </div>
@@ -67,7 +67,7 @@ export function EmptyState({
             <span className="min-w-0 flex-1 text-[13px] leading-5 text-foreground/75 group-hover:text-foreground">
               {suggestion}
             </span>
-            <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-transparent transition-colors group-hover:text-brand" />
+            <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-transparent transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand" />
           </motion.button>
         ))}
       </div>

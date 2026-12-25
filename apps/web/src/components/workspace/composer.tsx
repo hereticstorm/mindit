@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { motion } from "motion/react";
 import { ArrowUp, ChevronDown, CircleStop, CornerDownLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -103,23 +104,31 @@ export function Composer(props: ComposerProps) {
                 aria-label="aspect ratio"
                 className="flex items-center gap-0.5 rounded-full bg-white/[0.04] p-0.5"
               >
-                {ASPECT_RATIOS.map((ratio) => (
-                  <button
-                    key={ratio}
-                    type="button"
-                    role="radio"
-                    aria-checked={aspectRatio === ratio}
-                    onClick={() => onAspectRatioChange(ratio)}
-                    className={cn(
-                      "h-6 rounded-full px-2 font-mono text-[10px] transition-colors",
-                      aspectRatio === ratio
-                        ? "bg-white/[0.12] text-foreground"
-                        : "text-muted-foreground/60 hover:text-foreground",
-                    )}
-                  >
-                    {ratio}
-                  </button>
-                ))}
+                {ASPECT_RATIOS.map((ratio) => {
+                  const active = aspectRatio === ratio;
+                  return (
+                    <button
+                      key={ratio}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onAspectRatioChange(ratio)}
+                      className={cn(
+                        "relative h-6 rounded-full px-2 font-mono text-[10px] transition-colors active:scale-95",
+                        active ? "text-foreground" : "text-muted-foreground/60 hover:text-foreground",
+                      )}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="composer-aspect-pill"
+                          className="absolute inset-0 rounded-full bg-white/[0.12]"
+                          transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                        />
+                      )}
+                      <span className="relative">{ratio}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -151,8 +160,19 @@ export function Composer(props: ComposerProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-muted-foreground/35 sm:flex">
-            <CornerDownLeft className="size-2.5" /> enter
+          <span
+            className={cn(
+              "hidden items-center gap-1 font-mono text-[9px] uppercase tracking-wider transition-colors duration-200 sm:flex",
+              value.trim() ? "text-brand-soft/70" : "text-muted-foreground/35",
+            )}
+          >
+            <CornerDownLeft
+              className={cn(
+                "size-2.5 transition-transform duration-200",
+                value.trim() && "-translate-y-px",
+              )}
+            />{" "}
+            enter
           </span>
           {busy ? (
             <Button
@@ -173,9 +193,9 @@ export function Composer(props: ComposerProps) {
               onClick={onSend}
               disabled={value.trim().length === 0}
               aria-label={sendLabel}
-              className="size-8 rounded-full"
+              className="group/send size-8 rounded-full active:scale-90"
             >
-              <ArrowUp className="size-4" />
+              <ArrowUp className="size-4 transition-transform duration-200 group-hover/send:-translate-y-0.5 group-active/send:translate-y-0" />
             </Button>
           )}
         </div>

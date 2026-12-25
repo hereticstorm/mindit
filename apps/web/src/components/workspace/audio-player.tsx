@@ -107,7 +107,7 @@ export function AudioPlayer({
         type="button"
         onClick={() => void toggle()}
         aria-label={playing ? "pause" : "play"}
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] text-white shadow-[0_8px_24px_-8px_rgba(124,92,255,0.8)] transition-transform active:scale-95"
+        className="btn-sheen flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#9b8dff] to-[#7c5cff] text-white shadow-[0_8px_24px_-8px_rgba(124,92,255,0.8)] transition-transform hover:scale-105 active:scale-95"
       >
         {playing ? <Pause className="size-4" /> : <Play className="size-4 translate-x-px" />}
       </button>

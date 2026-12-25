@@ -21,12 +21,13 @@ export function ModeTabs({
       {MODES.map((item) => {
         const active = item.id === mode;
         return (
-          <button
+          <motion.button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={active}
             title={item.label}
+            whileTap={{ scale: 0.94 }}
             onClick={() => onChange(item.id)}
             className={cn(
               "relative flex h-7 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium transition-colors sm:px-3",
@@ -40,9 +41,14 @@ export function ModeTabs({
                 transition={{ type: "spring", stiffness: 520, damping: 38 }}
               />
             )}
-            <item.icon className={cn("relative size-3.5", active && "text-brand")} />
+            <item.icon
+              className={cn(
+                "relative size-3.5 transition-all duration-200",
+                active && "scale-110 text-brand",
+              )}
+            />
             <span className="relative hidden sm:inline">{item.label}</span>
-          </button>
+          </motion.button>
         );
       })}
     </div>
