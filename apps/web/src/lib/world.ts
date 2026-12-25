@@ -46,6 +46,8 @@ export function buildWorldProjection(snapshot: NetworkSnapshot): WorldProjection
   }
 
   const serverByKey = new Map(snapshot.servers.map((server) => [server.modelKey, server.status]));
+  const anchorModelByKey = new Map((snapshot.anchor?.mirror ?? []).map((item) => [item.modelKey, item]));
+  const anchorAgentById = new Map((snapshot.anchor?.agents ?? []).map((item) => [item.agentId, item]));
   const settlements: WorldProjection["settlements"] = [
     ...snapshot.models.map((model) => ({
       id: `model:${model.key}`,
@@ -61,6 +63,8 @@ export function buildWorldProjection(snapshot: NetworkSnapshot): WorldProjection
       serving: serverByKey.get(model.key) === "running",
       parameterCount: model.architecture?.parameters ?? 0,
       improved: model.evaluation?.improved ?? null,
+      anchorAddress: anchorModelByKey.get(model.key)?.modelAddress ?? null,
+      anchorVerified: anchorModelByKey.get(model.key)?.verified ?? false,
     })),
     ...snapshot.agents.map((agent) => ({
       id: `agent:${agent.id}`,
@@ -75,6 +79,10 @@ export function buildWorldProjection(snapshot: NetworkSnapshot): WorldProjection
       spentUsd: agent.budget.spentMicros / 1_000_000,
       tasksCompleted: agent.tasksCompleted,
       tasksFailed: agent.tasksFailed,
+      anchorPolicyAddress: anchorAgentById.get(agent.id)?.policyAddress ?? null,
+      anchorVerified: anchorAgentById.get(agent.id)?.verified ?? false,
+      anchorSpentMicros: anchorAgentById.get(agent.id)?.onchainSpentMicros ?? null,
+      anchorStatus: anchorAgentById.get(agent.id)?.onchainStatus ?? null,
       simulated: true,
     })),
   ];

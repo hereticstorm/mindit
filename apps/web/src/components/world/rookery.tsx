@@ -21,6 +21,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 import { RookeryScene, TIMELINE_SECONDS, type Quality } from "./scene";
 import type { SceneStats, WorldState } from "./types";
@@ -849,6 +850,39 @@ function Inspector({
                 <Row label="model binding" value={agent.modelKey ?? "unbound"} mono />
                 <Row label="budget" value={`${usd(agent.budget.spentMicros)} spent of ${usd(agent.budget.limitMicros)} (sandbox)`} />
                 <Row label="tasks" value={`${agent.tasksCompleted} completed · ${agent.tasksFailed} failed`} />
+                {state.anchor.enabled &&
+                  (() => {
+                    const anchorAgent = state.anchor.agents?.find((item) => item.agentId === agent.id);
+                    return (
+                      <>
+                        <Row
+                          label="solana policy"
+                          value={
+                            anchorAgent?.verified && !anchorAgent.error ? (
+                              <span className="text-mint">
+                                enforced on-chain · {usd(anchorAgent.onchainSpentMicros ?? 0)} spent · {anchorAgent.onchainStatus}
+                              </span>
+                            ) : anchorAgent?.error ? (
+                              <span className="text-red-300/85">{anchorAgent.error}</span>
+                            ) : (
+                              <span className="text-muted-foreground/55">registering…</span>
+                            )
+                          }
+                        />
+                        {anchorAgent?.policyAddress && (
+                          <Row
+                            label="policy account"
+                            value={
+                              <span className="inline-flex items-center gap-1 font-mono text-[9.5px] text-muted-foreground/60" title={anchorAgent.policyAddress}>
+                                {anchorAgent.policyAddress.slice(0, 8)}…{anchorAgent.policyAddress.slice(-4)}
+                                <CopyButton value={anchorAgent.policyAddress} label="agent policy account" toastMessage="agent policy account copied" className="size-4" />
+                              </span>
+                            }
+                          />
+                        )}
+                      </>
+                    );
+                  })()}
               </dl>
             </section>
 
@@ -917,6 +951,22 @@ function Inspector({
                 <Row label="architecture" value={`${model.architecture.type} · ${model.architecture.parameters.toLocaleString()} params`} />
                 <Row label="owner" value={model.owner} />
                 <Row label="verification" value={<span className={model.verification.status === "verified" ? "text-mint" : "text-amber-200"}>{model.verification.status}{state.anchor.enabled && state.anchor.mirror.some((item) => item.modelKey === model.key && item.verified) ? " · anchor attested" : ""}</span>} />
+                {state.anchor.enabled &&
+                  (() => {
+                    const mirror = state.anchor.mirror.find((item) => item.modelKey === model.key);
+                    if (!mirror) return null;
+                    return (
+                      <Row
+                        label="solana account"
+                        value={
+                          <span className="inline-flex items-center gap-1 font-mono text-[9.5px] text-muted-foreground/60" title={mirror.modelAddress}>
+                            {mirror.modelAddress.slice(0, 8)}…{mirror.modelAddress.slice(-4)}
+                            <CopyButton value={mirror.modelAddress} label="model account" toastMessage="model account copied" className="size-4" />
+                          </span>
+                        }
+                      />
+                    );
+                  })()}
                 {model.hub && <Row label="hugging face" value={<a className="text-sky-200/90 underline-offset-2 hover:underline" href={model.hub.url} target="_blank" rel="noreferrer">huggingface.co/{model.hub.repoId}</a>} />}
                 <Row label="artifacts" value={`${model.artifactCids.length} content-addressed`} />
                 {model.parentKey && (

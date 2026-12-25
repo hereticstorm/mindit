@@ -17,6 +17,12 @@ export interface WorldSettlement {
   spentUsd?: number;
   tasksCompleted?: number;
   tasksFailed?: number;
+  /** on-chain mirror info (present when a Solana anchor cluster is configured) */
+  anchorAddress?: string | null;
+  anchorVerified?: boolean;
+  anchorPolicyAddress?: string | null;
+  anchorSpentMicros?: number | null;
+  anchorStatus?: string | null;
 }
 
 export interface WorldIsland {
@@ -115,7 +121,25 @@ export interface WorldState {
   contributions: Array<{ id: string; status: string; author: string; kind: string; rewardMicros?: number }>;
   ledger: { totals: Record<string, number>; balances: Record<string, number> };
   servers: Array<{ modelKey: string; status: string; url?: string; lastError?: string }>;
-  anchor: { enabled: boolean; programId?: string; mirror: Array<{ modelKey: string; modelAddress: string; verified: boolean }> };
+  anchor: {
+    enabled: boolean;
+    programId?: string;
+    mirror: Array<{ modelKey: string; modelAddress: string; verified: boolean }>;
+    batches?: Array<{ batchId: string; batchAddress?: string; verified: boolean; merkleRoot: string; sequence?: number }>;
+    attestations?: Array<{ contributionId: string; attestationAddress?: string; verified: boolean }>;
+    agents?: Array<{
+      agentId: string;
+      policyAddress?: string;
+      registerSignature?: string;
+      statusSignature?: string;
+      onchainSpentMicros?: number;
+      onchainStatus?: "active" | "dormant";
+      onchainTasksCompleted?: number;
+      onchainTasksFailed?: number;
+      verified: boolean;
+      error?: string;
+    }>;
+  };
   capabilities: { loraRunner: boolean; huggingFaceExport: boolean };
   world: {
     islands: WorldIsland[];
