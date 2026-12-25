@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "motion/react";
 import { BadgeCheck, CircleX, HardDrive } from "lucide-react";
 import type { NetworkSnapshot } from "@mindit/network";
+import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 
 function formatBytes(bytes: number): string {
@@ -92,7 +94,12 @@ export function VaultPanel({
             </span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-            <div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-soft" style={{ width: `${Math.max(0.5, usedPct)}%` }} />
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${Math.max(0.5, usedPct)}%` }}
+              transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+              className="h-full rounded-full bg-gradient-to-r from-brand to-brand-soft"
+            />
           </div>
 
           <p className="mt-5 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground/45">storage map</p>
@@ -100,12 +107,14 @@ export function VaultPanel({
             {artifacts.length === 0 && <div className="h-full w-full rounded-lg border border-dashed border-white/[0.08]" />}
             {[...artifacts]
               .sort((a, b) => b.size - a.size)
-              .map((artifact) => (
-                <div
+              .map((artifact, index) => (
+                <motion.div
                   key={artifact.cid}
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: `${Math.max(1.5, (artifact.size / total) * 100)}%`, opacity: 0.8 }}
+                  transition={{ duration: 0.55, delay: 0.04 * Math.min(index, 10), ease: [0.16, 1, 0.3, 1] }}
                   title={`${artifact.name} · ${formatBytes(artifact.size)}`}
-                  className={cn("h-full min-w-[4px] rounded-sm opacity-80 transition-opacity hover:opacity-100", CATEGORY_COLOR[categoryOf(artifact.tags)])}
-                  style={{ width: `${Math.max(1.5, (artifact.size / total) * 100)}%` }}
+                  className={cn("h-full min-w-[4px] rounded-sm hover:opacity-100", CATEGORY_COLOR[categoryOf(artifact.tags)])}
                 />
               ))}
           </div>
@@ -159,9 +168,12 @@ export function VaultPanel({
             <div key={artifact.cid} className="grid grid-cols-[1fr_auto] items-center gap-2 border-b border-white/[0.04] px-4 py-3 last:border-0 sm:grid-cols-[1.5fr_0.7fr_0.5fr_auto]">
               <div className="min-w-0">
                 <p className="truncate text-[12px] text-foreground/85">{artifact.name}</p>
-                <p className="truncate font-mono text-[9.5px] text-muted-foreground/40" title={artifact.cid}>
-                  {artifact.cid.slice(0, 30)}… · {new Date(artifact.createdAt).toLocaleString()}
-                </p>
+                <div className="flex items-center gap-1">
+                  <p className="min-w-0 truncate font-mono text-[9.5px] text-muted-foreground/40" title={artifact.cid}>
+                    {artifact.cid.slice(0, 30)}… · {new Date(artifact.createdAt).toLocaleString()}
+                  </p>
+                  <CopyButton value={artifact.cid} label="artifact cid" toastMessage="artifact cid copied" className="size-4" />
+                </div>
               </div>
               <span className="hidden sm:block">
                 <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground/65">
@@ -189,7 +201,7 @@ export function VaultPanel({
                   type="button"
                   disabled={verifying !== null || busy !== null}
                   onClick={() => void verify(artifact.cid)}
-                  className="h-7 rounded-full border border-white/[0.1] px-2.5 text-[10.5px] text-muted-foreground transition-colors hover:border-brand/30 hover:text-foreground disabled:opacity-40"
+                  className="h-7 rounded-full border border-white/[0.1] px-2.5 text-[10.5px] text-muted-foreground transition-all hover:border-brand/30 hover:text-foreground active:scale-95 disabled:opacity-40"
                 >
                   {verifying === artifact.cid ? "hashing…" : "verify"}
                 </button>

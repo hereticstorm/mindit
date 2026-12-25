@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Coins, Info, Scale } from "lucide-react";
 import type { NetworkSnapshot } from "@mindit/network";
+import { CopyButton } from "@/components/ui/copy-button";
+import { CountUp } from "@/components/ui/count-up";
 import { cn } from "@/lib/utils";
 
 function usd(micros: number): string {
@@ -73,9 +75,14 @@ export function LedgerPanel({
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {totals.map((item) => (
-          <div key={item.label} className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-3.5">
+          <div
+            key={item.label}
+            className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-3.5 transition-colors duration-300 hover:border-white/[0.13]"
+          >
             <p className="font-mono text-[8.5px] uppercase tracking-[0.14em] text-muted-foreground/45">{item.label}</p>
-            <p className={cn("mt-1.5 font-mono text-[15px] tracking-tight text-foreground/90", item.tone)}>{usd(item.value)}</p>
+            <p className={cn("mt-1.5 font-mono text-[15px] tracking-tight text-foreground/90 tabular-nums", item.tone)}>
+              <CountUp value={item.value} format={usd} />
+            </p>
           </div>
         ))}
       </div>
@@ -136,7 +143,7 @@ export function LedgerPanel({
               settle pending
             </button>
           </div>
-          {notice && <p className="mt-3 text-[11px] text-muted-foreground/70">{notice}</p>}
+          {notice && <p className="mt-3 animate-fade-in text-[11px] text-muted-foreground/70">{notice}</p>}
           <p className="mt-3 font-mono text-[10px] text-muted-foreground/45">
             pending: {ledger.pending.unsettledUsageCount} usage tx · {usd(ledger.pending.unsettledUsageMicros)} · keeper limits:
             top-up max {usd(ledger.limits.maxTopUpMicros)} · daily cap {usd(ledger.limits.dailySpendCapMicros)} · max charge {usd(ledger.limits.maxChargeMicros)}
@@ -169,9 +176,15 @@ export function LedgerPanel({
                   <span className="rounded-full border border-amber-300/20 px-1.5 py-px text-[8.5px] uppercase tracking-wider text-amber-200/75">{batch.status}</span>
                   <span className="ml-auto text-muted-foreground/50">{usd(batch.usageMicros)}</span>
                 </div>
-                <p className="mt-1 truncate font-mono text-[9.5px] text-muted-foreground/40" title={batch.hash}>
-                  hash {batch.hash.slice(0, 24)}… · creator {usd(batch.creatorMicros)} · treasury {usd(batch.treasuryMicros)}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[9.5px] text-muted-foreground/40">
+                  <span className="min-w-0 truncate" title={batch.hash}>
+                    hash {batch.hash.slice(0, 24)}…
+                  </span>
+                  <CopyButton value={batch.hash} label="batch hash" toastMessage="batch hash copied" className="size-4" />
+                  <span>
+                    · creator {usd(batch.creatorMicros)} · treasury {usd(batch.treasuryMicros)}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -204,7 +217,10 @@ export function LedgerPanel({
                   {posting.account} {usd(posting.amountMicros)}
                 </span>
               ))}
-              <span className="text-muted-foreground/35">key {tx.idempotencyKey}</span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground/35">
+                key {tx.idempotencyKey}
+                <CopyButton value={tx.idempotencyKey} label="idempotency key" toastMessage="idempotency key copied" className="size-4" />
+              </span>
             </div>
           </div>
         ))}
@@ -216,4 +232,4 @@ export function LedgerPanel({
 const inputClass =
   "h-8 w-full rounded-lg border border-white/[0.08] bg-black/30 px-2.5 text-[12px] outline-none focus:border-brand/40";
 const actionClass =
-  "inline-flex h-8 items-center rounded-full border border-white/[0.1] bg-white/[0.03] px-3.5 text-[11px] text-foreground/85 transition-colors hover:border-brand/30 hover:bg-brand/10 disabled:opacity-40";
+  "inline-flex h-8 items-center rounded-full border border-white/[0.1] bg-white/[0.03] px-3.5 text-[11px] text-foreground/85 transition-all hover:border-brand/30 hover:bg-brand/10 active:scale-[0.97] disabled:opacity-40";
