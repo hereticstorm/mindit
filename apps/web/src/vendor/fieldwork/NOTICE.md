@@ -1,6 +1,6 @@
 # Fieldwork vendored modules
 
-Extracted from Fieldwork (https://github.com/lewodro/fieldwork) at commit `42a467f` (MIT, see LICENSE).
+Extracted from Fieldwork at commit `42a467f` (MIT, see LICENSE).
 
 - `grove/world.js` — GroveWorld chunked heightfield, procedural island heights, noise helpers
 - `grove/ecosystem.js` — deterministic vegetation placement

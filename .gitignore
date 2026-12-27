@@ -45,5 +45,7 @@ target/
 # local working memory + launch/social material (never commit to public repos)
 AGENT.md
 AGENTS.md
+memry.md
+MEMORY.md
 docs/launch/
 local/
