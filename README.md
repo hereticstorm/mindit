@@ -136,8 +136,26 @@ research mode needs no keys: it searches via duckduckgo and falls back to wikipe
 
 ## deploy in 10 minutes
 
+**recommended: one small VPS with the production compose profile** (app + Caddy HTTPS + persistent volume):
+
+```bash
+git clone https://github.com/hereticstorm/mindit.git && cd mindit
+cp .env.example .env.production && chmod 600 .env.production
+# edit .env.production: MINDIT_DOMAIN, MINDIT_APP_URL=https://<domain>, MINDIT_ENV=production,
+# MINDIT_TRIAL_CREDIT_USD=0, MINDIT_LAB_WRITES=false, provider keys, pricing
+pnpm preflight --env-file=.env.production
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+point your domain's A/AAAA record at the server and open 80/443. full walkthrough
+(devnet USDC first, backups, updates, hardening, honest limits):
+**[docs/guides/deploy.md](docs/guides/deploy.md)**.
+
+other options:
+
 1. **fork / clone** this repo.
-2. **pick a host.** vercel for the web app, railway or fly for the docker image (the `prod` stage), neon/supabase for postgres, upstash for redis.
+2. **pick a host.** railway or fly for the docker image (build target `prod`); vercel can
+   host the Next app if you also provide the monorepo packages.
 3. **set env.** copy `.env.example` into your host's env settings. every variable is documented there.
 4. **deploy.** `docker build --target prod -t mindit-web .` or import the repo into vercel with root directory `apps/web`.
 5. **open it.** rebrand in five minutes with [docs/guides/rebrand-in-5-minutes.md](docs/guides/rebrand-in-5-minutes.md).

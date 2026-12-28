@@ -1,0 +1,72 @@
+name: mindit-prod
+
+# production single-host profile: the web app (Dockerfile prod stage) + Caddy for
+# automatic HTTPS. the app has no published port; only Caddy listens on 80/443.
+#
+#   cp .env.example .env.production && chmod 600 .env.production   # then edit it
+#   pnpm preflight --env-file=.env.production                      # optional, on the host
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#
+# state (ledger, payment intents, vault) lives in the mindit-data volume at /data.
+# this is a single-process store: run one web replica. see docs/guides/deploy.md.
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: prod
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      MINDIT_ENV: production
+      # always use the persistent volume, whatever the env file says
+      MINDIT_DATA_DIR: /data
+    # lets the container reach an Ollama / ComfyUI running on this host (Linux)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - mindit-data:/data
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - mindit
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      MINDIT_DOMAIN: ${MINDIT_DOMAIN:?set MINDIT_DOMAIN in .env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - mindit
+
+volumes:
+  mindit-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  mindit: {}
