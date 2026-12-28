@@ -6,10 +6,17 @@ RUN apk add --no-cache libc6-compat && corepack enable
 
 WORKDIR /app
 
-# install dependencies first so the layer is cached
+# install dependencies first so the layer is cached.
+# copy every workspace package.json so pnpm links and installs the whole monorepo
+# (the web app imports all of packages/*; a partial install breaks the build/runtime).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/web/package.json apps/web/package.json
 COPY packages/llm-providers/package.json packages/llm-providers/package.json
+COPY packages/image-providers/package.json packages/image-providers/package.json
+COPY packages/audio-providers/package.json packages/audio-providers/package.json
+COPY packages/vault/package.json packages/vault/package.json
+COPY packages/ledger/package.json packages/ledger/package.json
+COPY packages/network/package.json packages/network/package.json
 RUN pnpm install --frozen-lockfile
 
 FROM base AS dev
