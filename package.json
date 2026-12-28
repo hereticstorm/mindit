@@ -20,7 +20,8 @@
     "anchor:e2e": "tsx scripts/anchor-e2e.ts",
     "anchor:protocol": "tsx scripts/anchor-protocol-e2e.ts",
     "verify:receipt": "tsx scripts/verify-receipt.ts",
-    "payments:e2e": "tsx scripts/payments-e2e.ts"
+    "payments:e2e": "tsx scripts/payments-e2e.ts",
+    "preflight": "tsx scripts/preflight.ts"
   },
   "devDependencies": {
     "@solana/spl-token": "0.4.15",
