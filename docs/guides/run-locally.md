@@ -16,6 +16,9 @@ real DeepSeek / local inference, real image generation and real USDC credit top-
 - [11. troubleshooting](#11-troubleshooting)
 - [12. commands + ports](#12-commands--ports)
 
+> going public on a server? see **[deploy.md](deploy.md)** for the single-host
+> production profile (`docker-compose.prod.yml` + Caddy HTTPS) and `pnpm preflight`.
+
 ---
 
 ## 1. what you get
@@ -113,13 +116,14 @@ balance.
 
 ```bash
 DEEPSEEK_API_KEY=sk-...
-MINDIT_DEEPSEEK_MODEL=deepseek-chat        # or deepseek-reasoner
+MINDIT_DEEPSEEK_MODEL=deepseek-flash        # or deepseek-v4-pro (deepseek-chat / deepseek-reasoner were retired in 2026)
 MINDIT_LLM_DEFAULT=deepseek                # make it the picker default
 ```
 
-get a key at <https://platform.deepseek.com>. pricing defaults (`MINDIT_PRICE_INPUT_PER_1M_USD=0.27`,
-`MINDIT_PRICE_OUTPUT_PER_1M_USD=1.10`) approximate deepseek-chat list prices — set
-them to your actual price; the user is charged `cost × (1 + MINDIT_MARKUP_BPS/10000)`
+get a key at <https://platform.deepseek.com>. pricing defaults (`MINDIT_PRICE_INPUT_PER_1M_USD=0.30`,
+`MINDIT_PRICE_OUTPUT_PER_1M_USD=1.20`) approximate DeepSeek V4.1 Flash peak list prices (off-peak
+is half; cache hits are much cheaper) — set them to your actual price and verify the current
+model id in the DeepSeek console; the user is charged `cost × (1 + MINDIT_MARKUP_BPS/10000)`
 (default markup 30%). token usage comes from the stream's final `usage` chunk
 (`stream_options.include_usage`).
 
@@ -343,7 +347,7 @@ intent credits only its own user. (10 checks.)
 
 ```bash
 pnpm typecheck            # 7 packages
-pnpm test                 # 92 tests (network 45, web 6, ledger 9, vault 9, llm 10, image 8, audio 5)
+pnpm test                 # 108 tests (network 45, web 22, legacy 41)
 pnpm build                # production build
 pnpm demo                 # offline 12-step network journey (no keys, no network)
 pnpm payments:e2e --payer=<local-payer.json>   # real SPL token top-up against a local validator

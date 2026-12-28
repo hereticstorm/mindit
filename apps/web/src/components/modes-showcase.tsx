@@ -138,7 +138,7 @@ function ChatPreview() {
           </div>
           <p className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground/40">
             <span className="inline-block h-3.5 w-1.5 animate-caret rounded-sm bg-brand/80" />
-            deepseek-chat · 38 tokens · <span className="text-mint/60">$0.000011</span>
+            deepseek-flash · 38 tokens · <span className="text-mint/60">$0.000011</span>
           </p>
         </div>
       </div>

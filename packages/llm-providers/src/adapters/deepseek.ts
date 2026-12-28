@@ -13,8 +13,9 @@ export class DeepSeekProvider extends OpenAICompatibleProvider {
       name: "DeepSeek",
       baseUrl: options.baseUrl ?? "https://api.deepseek.com/v1",
       apiKey: options.apiKey,
-      defaultModel: options.model ?? "deepseek-chat",
-      models: ["deepseek-chat", "deepseek-reasoner"],
+      // current DeepSeek API ids (deepseek-chat / deepseek-reasoner were retired in 2026)
+      defaultModel: options.model ?? "deepseek-flash",
+      models: ["deepseek-flash", "deepseek-v4-pro"],
     });
   }
 }
