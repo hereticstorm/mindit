@@ -20,6 +20,10 @@
     "anchor:e2e": "tsx scripts/anchor-e2e.ts",
     "anchor:protocol": "tsx scripts/anchor-protocol-e2e.ts",
     "verify:receipt": "tsx scripts/verify-receipt.ts",
+    "verify:receipt:blood": "cd blood && blood run . -- verify",
+    "blood:check": "cd blood && blood check .",
+    "blood:test": "cd blood && blood test .",
+    "blood:build:receipt": "cd blood && blood build -o target/mindit-receipt",
     "payments:e2e": "tsx scripts/payments-e2e.ts",
     "preflight": "tsx scripts/preflight.ts"
   },

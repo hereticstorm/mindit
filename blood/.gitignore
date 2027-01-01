@@ -1,0 +1,9 @@
+/.local
+/blood.db
+/target
+/.local
+/blood.db
+/target
+/.blood
+*.o
+/mindit-receipt

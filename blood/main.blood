@@ -1,0 +1,306 @@
+namespace mindit_receipt
+
+pub const RECEIPT_DOMAIN: str = "mindit:receipt:v1"
+
+pub fn sha256_hex_str(s: str) -> str {
+    let digest = std.crypto.sha256(std.bytes.of_str(s))
+    std.enc.hex_32(digest)
+}
+
+pub fn sha256_hex_bytes(data: [u8]) -> str {
+    let digest = std.crypto.sha256(data)
+    std.enc.hex_32(digest)
+}
+
+pub fn normalize_hex32(hex: str) -> Option<str> {
+    if hex.len() != 64 {
+        return .None
+    }
+    let lower = std.text.ascii_lower_str(hex)
+    if !std.enc.is_lower_hex(lower) {
+        return .None
+    }
+    .Some(lower)
+}
+
+pub fn hash_receipt_pair(left_hex: str, right_hex: str) -> Option<str> {
+    let left_norm = normalize_hex32(left_hex)
+    let right_norm = normalize_hex32(right_hex)
+    match left_norm {
+        .None => return .None
+        .Some(left_n) => {
+            match right_norm {
+                .None => return .None
+                .Some(right_n) => {
+                    let left_res = try std.enc.hex_decode_vec(left_n)
+                    let right_res = try std.enc.hex_decode_vec(right_n)
+                    match left_res {
+                        .Err(_) => return .None
+                        .Ok(left) => {
+                            match right_res {
+                                .Err(_) => return .None
+                                .Ok(right) => {
+                                    let buf = std.bytes.Bytes.with_capacity(65)
+                                    buf.push_byte(0x01u8)
+                                    buf.push_bytes(left.view_of())
+                                    buf.push_bytes(right.view_of())
+                                    return .Some(sha256_hex_bytes(buf.view_of()))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn field_u64(obj: std.json.Value, name: str) -> Option<u64> {
+    let v = obj.get_view(name)
+    match v {
+        .None => .None
+        .Some(x) => x.as_u64()
+    }
+}
+
+fn field_str(obj: std.json.Value, name: str) -> Option<str> {
+    let v = obj.get_view(name)
+    match v {
+        .None => .None
+        .Some(x) => match x.as_str_view() {
+            .None => .None
+            .Some(s) => .Some(s.to_owned())
+        }
+    }
+}
+
+fn field_is_null(obj: std.json.Value, name: str) -> bool {
+    let v = obj.get_view(name)
+    match v {
+        .None => false
+        .Some(x) => x.is_null()
+    }
+}
+
+fn field_value(obj: std.json.Value, name: str) -> Option<std.json.Value> {
+    let r = try obj.get(name)
+    match r {
+        .Ok(v) => .Some(v)
+        .Err(_) => .None
+    }
+}
+
+pub fn canonical_receipt(receipt: std.json.Value) -> Option<str> {
+    let v = field_u64(receipt, "v")
+    let tx_hash = field_str(receipt, "txHash")
+    let idempotency_key = field_str(receipt, "idempotencyKey")
+    let charge = field_u64(receipt, "chargeMicros")
+    let creator = field_u64(receipt, "creatorMicros")
+    let treasury = field_u64(receipt, "treasuryMicros")
+    let created_at = field_str(receipt, "createdAt")
+
+    match v {
+        .None => return .None
+        .Some(vv) => match tx_hash {
+            .None => return .None
+            .Some(txh) => match idempotency_key {
+                .None => return .None
+                .Some(idem) => match charge {
+                    .None => return .None
+                    .Some(ch) => match creator {
+                        .None => return .None
+                        .Some(cr) => match treasury {
+                            .None => return .None
+                            .Some(tr) => match created_at {
+                                .None => return .None
+                                .Some(cat) => {
+                                    let w = std.json.Writer.new()
+                                    w.begin_array()
+                                    w.u64(vv)
+                                    w.str(txh)
+                                    w.str(idem)
+                                    if field_is_null(receipt, "userId") { w.null() } else {
+                                        match field_str(receipt, "userId") {
+                                            .None => return .None
+                                            .Some(s) => w.str(s)
+                                        }
+                                    }
+                                    if field_is_null(receipt, "modelId") { w.null() } else {
+                                        match field_str(receipt, "modelId") {
+                                            .None => return .None
+                                            .Some(s) => w.str(s)
+                                        }
+                                    }
+                                    w.u64(ch)
+                                    w.u64(cr)
+                                    w.u64(tr)
+                                    if field_is_null(receipt, "ref") { w.null() } else {
+                                        match field_str(receipt, "ref") {
+                                            .None => return .None
+                                            .Some(s) => w.str(s)
+                                        }
+                                    }
+                                    w.str(cat)
+                                    w.end_array()
+                                    return .Some(w.finish())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn receipt_leaf(receipt: std.json.Value) -> Option<str> {
+    let canonical = canonical_receipt(receipt)
+    match canonical {
+        .None => .None
+        .Some(c) => {
+            let preimage = std.text.join([RECEIPT_DOMAIN, c].to_vec(), "\n")
+            .Some(sha256_hex_str(preimage))
+        }
+    }
+}
+
+pub fn verify_merkle_proof(leaf_hex: str, index: u64, count: u64, proof: std.json.Value, root_hex: str) -> bool {
+    if count < 1 { return false }
+    if index >= count { return false }
+    let leaf_norm = normalize_hex32(leaf_hex)
+    let root_norm = normalize_hex32(root_hex)
+    let leaf_n = match leaf_norm { .None => return false, .Some(v) => v }
+    let root_n = match root_norm { .None => return false, .Some(v) => v }
+    if !proof.is_array() { return false }
+
+    let proof_len = proof.len()
+    loop (node: str = leaf_n, pos: u64 = index, size: u64 = count, cursor: u64 = 0) {
+        if size <= 1 {
+            return cursor == proof_len && node == root_n
+        }
+        let promoted = (size % 2 == 1) && (pos == size - 1)
+        if promoted {
+            continue(node, pos / 2, (size + 1) / 2, cursor)
+        } else {
+            if cursor >= proof_len { return false }
+            let sib_opt = proof.at_view(cursor)
+            match sib_opt {
+                .None => { return false }
+                .Some(sib_val) => {
+                    let sib_str = sib_val.as_str_view()
+                    match sib_str {
+                        .None => { return false }
+                        .Some(sib_sv) => {
+                            let sib = sib_sv.to_owned()
+                            let hashed = if pos % 2 == 0 {
+                                hash_receipt_pair(node, sib)
+                            } else {
+                                hash_receipt_pair(sib, node)
+                            }
+                            match hashed {
+                                .None => { return false }
+                                .Some(h) => {
+                                    continue(h, pos / 2, (size + 1) / 2, cursor + 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn verify_receipt_proof(receipt: std.json.Value, proof_obj: std.json.Value) -> bool {
+    let leaf_opt = receipt_leaf(receipt)
+    let leaf = match leaf_opt { .None => return false, .Some(v) => v }
+    let proof_leaf = match field_str(proof_obj, "leaf") {
+        .None => ""
+        .Some(s) => std.text.ascii_lower_str(s)
+    }
+    if proof_leaf != leaf { return false }
+    let index = match field_u64(proof_obj, "index") { .Some(v) => v, .None => return false }
+    let count = match field_u64(proof_obj, "count") { .Some(v) => v, .None => return false }
+    let root = match field_str(proof_obj, "root") { .Some(v) => v, .None => return false }
+    let proof_arr = match field_value(proof_obj, "proof") { .Some(v) => v, .None => return false }
+    verify_merkle_proof(leaf, index, count, proof_arr, root)
+}
+
+pub fn main() -> u8 needs { std.sys.Host } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let args = std.os.args()
+    if args.len() < 2 {
+        std.sys.Stdio.write_out("usage: mindit-receipt verify <proof.json>\n")?
+        return 2
+    }
+    let cmd = args[0].clone()
+    if cmd != "verify" {
+        std.sys.Stdio.write_out("unknown command: ")?
+        std.sys.Stdio.write_out(cmd)?
+        std.sys.Stdio.write_out("\nusage: mindit-receipt verify <proof.json>\n")?
+        return 2
+    }
+    let path = args[1].clone()
+    let text = std.sys.Fs.read_text(path)?
+    let parsed = std.json.Value.parse(text)?
+    let receipt = match field_value(parsed, "receipt") {
+        .None => {
+            std.sys.Stdio.write_out("{\"ok\":false,\"error\":\"missing receipt\"}\n")?
+            return 1
+        }
+        .Some(v) => v
+    }
+    let proof_obj = match field_value(parsed, "proof") {
+        .None => {
+            std.sys.Stdio.write_out("{\"ok\":false,\"error\":\"missing proof\"}\n")?
+            return 1
+        }
+        .Some(v) => v
+    }
+
+    let leaf = match receipt_leaf(receipt) { .None => "", .Some(v) => v }
+    let proof_leaf = match field_str(proof_obj, "leaf") { .None => "", .Some(s) => std.text.ascii_lower_str(s) }
+    let leaf_ok = leaf.len() > 0 && proof_leaf == leaf
+    let index = match field_u64(proof_obj, "index") { .Some(v) => v, .None => 0 }
+    let count = match field_u64(proof_obj, "count") { .Some(v) => v, .None => 0 }
+    let root = match field_str(proof_obj, "root") { .Some(v) => v, .None => "" }
+    let proof_arr = match field_value(proof_obj, "proof") { .Some(v) => v, .None => parsed }
+    let merkle_ok = if root.len() == 64 { verify_merkle_proof(leaf, index, count, proof_arr, root) } else { false }
+    let ok = leaf_ok && merkle_ok
+
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("leaf", leaf)
+    w.field_str("root", root)
+    w.field_u64("index", index)
+    w.field_u64("count", count)
+    w.field_bool("leaf_matches", leaf_ok)
+    w.field_bool("merkle_verified", merkle_ok)
+    w.field_bool("ok", ok)
+    w.end_object()
+    std.sys.Stdio.write_out(w.finish())?
+    std.sys.Stdio.write_out("\n")?
+    if ok { 0 } else { 1 }
+}
+
+test "verifies known receipt proof vector" {
+    let receipt_json = "{\"v\":1,\"txHash\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"idempotencyKey\":\"usage:req-1\",\"userId\":\"u-demo\",\"modelId\":\"tiny-lm@0.1.0\",\"chargeMicros\":13000,\"creatorMicros\":2600,\"treasuryMicros\":10400,\"ref\":null,\"createdAt\":\"2026-12-21T00:00:00.000Z\"}"
+    let receipt = std.json.Value.parse(receipt_json)?
+    let leaf_opt = receipt_leaf(receipt)
+    let leaf = match leaf_opt { .Some(v) => v, .None => "" }
+    assert leaf == "3057e788530ca8406557271a63c399958bb81cf0efc0c92b6b65c4797fe88225"
+
+    let proof_json = "{\"leaf\":\"3057e788530ca8406557271a63c399958bb81cf0efc0c92b6b65c4797fe88225\",\"index\":0,\"count\":2,\"proof\":[\"47f6b161da7568fb2667908c1db25eecb852dda5ce994edf2effda92ab43f98e\"],\"root\":\"9098d867a42053f20456f6c6663d88f0d8b38f90057cd8b0a39e6b1e8f7eef7a\"}"
+    let proof_obj = std.json.Value.parse(proof_json)?
+    let ok = verify_receipt_proof(receipt, proof_obj)
+    assert ok
+}
+
+test "rejects tampered receipt proof" {
+    let receipt_json = "{\"v\":1,\"txHash\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"idempotencyKey\":\"usage:req-1\",\"userId\":\"u-demo\",\"modelId\":\"tiny-lm@0.1.0\",\"chargeMicros\":13001,\"creatorMicros\":2600,\"treasuryMicros\":10400,\"ref\":null,\"createdAt\":\"2026-12-21T00:00:00.000Z\"}"
+    let receipt = std.json.Value.parse(receipt_json)?
+    let proof_json = "{\"leaf\":\"3057e788530ca8406557271a63c399958bb81cf0efc0c92b6b65c4797fe88225\",\"index\":0,\"count\":2,\"proof\":[\"47f6b161da7568fb2667908c1db25eecb852dda5ce994edf2effda92ab43f98e\"],\"root\":\"9098d867a42053f20456f6c6663d88f0d8b38f90057cd8b0a39e6b1e8f7eef7a\"}"
+    let proof_obj = std.json.Value.parse(proof_json)?
+    let ok = verify_receipt_proof(receipt, proof_obj)
+    assert !ok
+}
